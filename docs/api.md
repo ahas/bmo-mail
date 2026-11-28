@@ -559,7 +559,7 @@ console plugin bundle reads the same bodies through the TypeScript types generat
 ## The harness plugin
 
 The plugin `bmo-mail`: the MCP server `bmo-mail mcp` starts on standard input and output, and the skill
-`plugin/skills/bmo-mail/SKILL.md`, which tells a harness when and how to use it.
+`plugin/skills/bmo-mail/SKILL.md`, which says how its tools are used.
 
 - **Where it reaches the service:** the address `--address` or `BMO_MAIL_ADDRESS` names, else
   `http://` and the settings' `server.listen`; the token `--token` or `BMO_MAIL_TOKEN` gives, else the

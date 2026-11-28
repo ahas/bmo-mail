@@ -1,33 +1,33 @@
 # bmo/mail_sent
 
-Reads the mail your own person sent on one day, on their own PC, and answers each message's subject, its
-recipients and when it was sent. It never reads a body or an attachment, and it reads nobody else's mail: the
-person is the one your account belongs to, and the machine is the node agency binds to that account alone.
+Reads the mail your own person sent on one day, on their own PC: each message's subject, recipients and sending
+time, never a body or an attachment. The person is the one your account belongs to; the PC is the node agency
+binds to that account alone.
 
-## Arguments
+    bmo use bmo/mail_sent --json '{"day": "<YYYY-MM-DD>"}'
 
-- `day`: the date to read, `YYYY-MM-DD`, in the service's time zone. Leave it out for today.
+- `day`: the date to read, `YYYY-MM-DD`, in the service's time zone; default: today.
 
-## How it reads
-
-1. The classic Outlook already running on the person's PC, attached to and never started.
-2. Where Outlook is not running or cannot be attached to: Microsoft Graph, with the token a page-token service lends for the
-   person, where the deployment has one.
-
-The answer's `road` says which one answered.
+It reads the classic Outlook already running on the PC (attached to, never started); where that fails, Microsoft
+Graph with the token the page-token service lends for the person.
 
 ## Answer
 
-`day`, `road` (`outlook` or `graph`), `node`, and `messages` in the order they were sent, each `subject`,
-`sentAt` (epoch milliseconds) and `recipients`, each `name`, `address` and `kind` (`to`, `cc` or `bcc`).
+The text is a line for the day, then one line per message: `<HH:MM> <subject> (to: ...; cc: ...; bcc: ...)`.
+The structured answer has `day`, `road` (`outlook` or `graph`), `node`, and `messages` in sending order, each
+with `subject`, `sentAt` (epoch milliseconds) and `recipients`, each with `name`, `address` (null where the road
+gave none) and `kind` (`to`, `cc` or `bcc`).
 
 ## Refusals
 
-- Your session acts for no account, or the account has no machine of its own (none bound, or one shared with
-  other accounts).
-- Neither road stood: Outlook is not running and no page token was lent. The refusal
-  says why for each. The person signs in to Outlook on their own PC.
+An answer with `isError: true` is a refusal and its text says why.
 
-## Example
-
-    bmo use bmo/mail_sent --arg day=2026-11-20
+| Refusal | What to do |
+|---|---|
+| `the day <day> is not a date written YYYY-MM-DD` | Call again with `day` as `YYYY-MM-DD`, or leave it out for today. |
+| `The arguments are not the tool's` | Pass only `day`. |
+| `the account <name> has no machine of its own` or `... is shared with other accounts` | The person has no PC of their own bound. Say so; do not retry. |
+| `... acts for the owner's account, which the owner's sender is linked to none of` | Your session acts for no person's account. Say so; do not retry. |
+| `neither road stood on <node>: Outlook: ...; Graph: ...` | Tell the person to sign in to the classic Outlook on their PC and leave it running, then call again. |
+| `agency could not be asked`, `the receiver could not be asked`, `the account service could not be asked` | A service did not answer. Try once more; if it still fails, report the sentence. |
+| A sentence starting `ERROR:` | The tool is not set up for this session. Report the sentence to the owner. |
