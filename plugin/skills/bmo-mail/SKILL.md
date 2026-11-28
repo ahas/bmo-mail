@@ -20,7 +20,7 @@ but `mail_accounts` requires `accountName`.
    - `q` takes search words: `from:`, `to:`, `subject:`, `label:`, `in:` (a folder or `spam`, `trash`,
      `sent`, `drafts`, `starred`), `is:unread`, `is:read`, `is:starred`, `has:attachment`, `before:` and
      `after:` with a date such as `2026/10/01`, and plain words of the text.
-   - `more` true means older messages stand: ask again with `before` set to the last message's `at`.
+   - `more` true means there are older messages: ask again with `before` set to the last message's `at`.
 3. `mail_message` with `accountName` and `messageId` (a message's `id`) answers its bodies (`text`, `html`) and
    its `parts`. `mail_thread` with `accountName` and `threadId` answers the whole conversation, oldest first, each
    message with its bodies.

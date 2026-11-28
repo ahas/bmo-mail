@@ -15,8 +15,8 @@ Graph with the token the page-token service lends for the person.
 
 The text is a line for the day, then one line per message: `<HH:MM> <subject> (to: ...; cc: ...; bcc: ...)`.
 The structured answer has `day`, `road` (`outlook` or `graph`), `node`, and `messages` in sending order, each
-with `subject`, `sentAt` (epoch milliseconds) and `recipients`, each with `name`, `address` (null where the road
-gave none) and `kind` (`to`, `cc` or `bcc`).
+with `subject`, `sentAt` (epoch milliseconds) and `recipients`, each with `name`, `address` (null when the road
+returned no address) and `kind` (`to`, `cc` or `bcc`).
 
 ## Refusals
 
