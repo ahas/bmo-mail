@@ -17,8 +17,8 @@ use crate::adapters::servers::{
 use crate::adapters::{Adapter, Context, Mailbox, Pending, Watch};
 use crate::imap::folders::folders_of;
 use crate::imap::messages::{
-  delete_forever, find_part_by_cid, folder_state, folder_states, inbox_unseen, mark_folder, move_message,
-  open_part, read_message, read_row_of, read_thread, set_flags,
+  change_held_flags, delete_forever, find_part_by_cid, folder_state, folder_states, inbox_unseen,
+  mark_folder, move_message, open_part, read_message, read_row_of, read_thread,
 };
 use crate::imap::part_number;
 use crate::imap::session::{MailSession, open};
@@ -158,8 +158,13 @@ impl Mailbox for ImapSmtpMailbox {
     }))
   }
 
-  fn set_flags<'a>(&'a self, at: &'a MailRef, wanted: &'a [String]) -> Pending<'a, bool> {
-    Box::pin(set_flags(&self.session, at, wanted))
+  fn change_flags<'a>(
+    &'a self,
+    at: &'a MailRef,
+    add: &'a [String],
+    remove: &'a [String],
+  ) -> Pending<'a, bool> {
+    Box::pin(change_held_flags(&self.session, at, add, remove))
   }
 
   fn move_message<'a>(

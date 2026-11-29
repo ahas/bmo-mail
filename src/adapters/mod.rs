@@ -105,8 +105,14 @@ pub trait Mailbox: Send + Sync {
   fn thread<'a>(&'a self, key: &'a str, folder: Option<&'a str>) -> Pending<'a, Vec<MailMessage>>;
   /// A part's bytes, by its number or its content id, and how it is handed over.
   fn part<'a>(&'a self, at: &'a MailRef, part: &'a str) -> Pending<'a, Option<(OpenedPart, Disposition)>>;
-  /// Sets the whole of the flags a message carries among those a request may set; false where it is gone.
-  fn set_flags<'a>(&'a self, at: &'a MailRef, wanted: &'a [String]) -> Pending<'a, bool>;
+  /// Sets the flags `add` names on a message and takes those `remove` names off, each one a request may set,
+  /// leaving every other flag as it is; false where the message is gone.
+  fn change_flags<'a>(
+    &'a self,
+    at: &'a MailRef,
+    add: &'a [String],
+    remove: &'a [String],
+  ) -> Pending<'a, bool>;
   /// Moves a message into a folder, and answers where it landed where that is known.
   fn move_message<'a>(
     &'a self,

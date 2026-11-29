@@ -627,17 +627,37 @@ pub struct MessageQuery {
   pub limit: Option<u32>,
 }
 
-/// A message's change: the whole of the flags and labels it should carry, and the folder it should be in.
-#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+/// A message's change: the flags to set and to take off, the labels to put on and to take off, and the folder it
+/// should be in. What it does not name stays as it is.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MessagePatch {
-  /// The flags it should hold among those a request may set.
-  pub flags: Vec<String>,
-  /// Every label it should carry.
-  pub label_ids: Vec<String>,
+  /// The flags to set, among those a request may set.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub add_flags: Vec<String>,
+  /// The flags to take off, among those a request may set.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub remove_flags: Vec<String>,
+  /// The labels to put on, by their ids.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub add_label_ids: Vec<String>,
+  /// The labels to take off, by their ids.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub remove_label_ids: Vec<String>,
   /// The folder to move it to.
-  #[serde(default)]
+  #[serde(default, skip_serializing_if = "Option::is_none")]
   pub folder_name: Option<String>,
+}
+
+impl MessagePatch {
+  /// Whether the change names nothing at all.
+  pub fn names_nothing(&self) -> bool {
+    self.add_flags.is_empty()
+      && self.remove_flags.is_empty()
+      && self.add_label_ids.is_empty()
+      && self.remove_label_ids.is_empty()
+      && self.folder_name.is_none()
+  }
 }
 
 /// What a thread is read from beside the inbox and the sent folders.

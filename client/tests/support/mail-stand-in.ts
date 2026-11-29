@@ -10,6 +10,7 @@ import type {
   MailFolder,
   MailLabel,
   MailMessage,
+  MailMessagePatch,
   MailRule,
   MailServer,
   MailServerPatch,
@@ -334,7 +335,12 @@ function answer(state: StandIn, method: string, path: string, query: URLSearchPa
 
     if (found === undefined) return { status: 404, body: { code: "not-found", error: "No such message." } };
 
-    Object.assign(found, sent as Partial<MailMessage>);
+    const patch = sent as MailMessagePatch;
+    const changed = (held: string[], add: string[] = [], remove: string[] = []) => [...new Set([...held.filter((one) => !remove.includes(one)), ...add])];
+
+    found.flags = changed(found.flags, patch.addFlags, patch.removeFlags);
+    found.labelIds = changed(found.labelIds, patch.addLabelIds, patch.removeLabelIds);
+    if (patch.folderName !== undefined && patch.folderName !== null) found.folderName = patch.folderName;
 
     return { status: 200, body: found };
   }

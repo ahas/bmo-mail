@@ -29,15 +29,16 @@ Reading marks nothing read.
 
 ## Changing a message
 
-`mail_update` requires `accountName`, `messageId`, `flags` and `labelIds`; `folderName` is optional. `flags`
-and `labelIds` are the whole of what the message should carry: start from the message's own and add or take
-away; a flag left out is taken off. Flags are among `\Seen`, `\Flagged`, `\Answered`, `$Forwarded`, `$Junk`,
-`$NotJunk` and `$MDNSent`. `folderName` moves the message, and the answer is the message under its new `id`: an
-id names a message in one folder only.
+`mail_update` requires `accountName` and `messageId`, and at least one of `addFlags`, `removeFlags`,
+`addLabelIds`, `removeLabelIds` and `folderName`. It changes only what it names: `addFlags` and `removeFlags`
+set and take off flags, `addLabelIds` and `removeLabelIds` put on and take off labels (ids from `mail_labels`),
+and every flag and label not named stays as it is. Flags are among `\Seen`, `\Flagged`, `\Answered`,
+`$Forwarded`, `$Junk`, `$NotJunk` and `$MDNSent`. `folderName` moves the message, and the answer is the message
+under its new `id`: an id names a message in one folder only.
 
-- Mark read: add `\Seen`. Star: add `\Flagged`.
-- Spam: `folderName` the junk folder, `$Junk` added and `$NotJunk` taken off; not spam the other way round
-  into `INBOX`.
+- Mark read: `addFlags` `["\\Seen"]`; unread: `removeFlags` `["\\Seen"]`. Star: `addFlags` `["\\Flagged"]`.
+- Spam: `folderName` the junk folder, `addFlags` `["$Junk"]` and `removeFlags` `["$NotJunk"]`; not spam the
+  other way round into `INBOX`.
 - Trash: `folderName` the trash folder.
 
 ## Writing and sending
@@ -64,8 +65,8 @@ A refusal is a tool error whose text is JSON: `status`, `code` and `error`, the 
 | `code` | What to do |
 |---|---|
 | `not-found` | The name or id names nothing, often an id from before a move. List again (`mail_messages`, `mail_folders`, `mail_labels`) and use the new id. |
-| `bad-request` | The arguments are not the tool's shape; fix the one `error` names and call again. |
-| `flag-not-settable` | Drop that flag; set only the flags listed under "Changing a message". |
+| `bad-request` | The arguments are not the tool's shape, or `mail_update` names nothing to change or one flag or label both to add and to take off; fix what `error` names and call again. |
+| `flag-not-settable` | Drop that flag and use only the flags listed under "Changing a message"; a label goes in `addLabelIds` or `removeLabelIds`. |
 | `unknown-label` | Take a `labelId` from `mail_labels`. |
 | `unknown-folder` | Take a `folderName` from `mail_folders`. |
 | `no-recipients` | Set `to`, `cc` or `bcc` with `mail_draft_update`, then send again. |

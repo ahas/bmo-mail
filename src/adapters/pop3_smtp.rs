@@ -13,7 +13,7 @@ use sqlx::SqlitePool;
 use crate::accounts::Account;
 use crate::adapters::servers::{LOGIN, MailEndpoint, PASSWORD, field, refused_sign_in, servers_of};
 use crate::adapters::{Adapter, Context, Mailbox, Pending, Watch};
-use crate::imap::messages::{Cursor, heads, message_of, settable_flag};
+use crate::imap::messages::{Cursor, heads, message_of};
 use crate::imap::part_number;
 use crate::imap::views::{page_cursor, page_scope};
 use crate::labels::label_id_of;
@@ -135,22 +135,17 @@ fn listed(row: &Row) -> MailMessage {
   message
 }
 
-/// The flags a message ends up carrying when a request names the whole of the settable ones it should: what it
-/// carries that no request may set stays, and a flag outside the settable ones is refused unless it is held.
-fn flags_wanted(held: &[String], wanted: &[String]) -> Result<Vec<String>, MailFault> {
-  if let Some(flag) = wanted.iter().find(|flag| !settable_flag(flag) && !held.contains(flag)) {
-    return Err(Asked::rule("flag-not-settable", format!("{flag} is not a flag a request may set")).into());
-  }
+/// The flags a message holds once `add` is set and `remove` taken off, every other flag kept as it is.
+fn flags_changed(held: &[String], add: &[String], remove: &[String]) -> Vec<String> {
+  let mut kept: Vec<String> = held.iter().filter(|flag| !remove.contains(flag)).cloned().collect();
 
-  let mut kept: Vec<String> = held.iter().filter(|flag| !settable_flag(flag)).cloned().collect();
-
-  for flag in wanted.iter().filter(|flag| settable_flag(flag)) {
+  for flag in add {
     if !kept.contains(flag) {
       kept.push(flag.clone());
     }
   }
 
-  Ok(kept)
+  kept
 }
 
 /// The first `limit` messages, and every one after them of the same time as the last of them.
@@ -405,12 +400,17 @@ impl Pop3SmtpMailbox {
     Ok(open_part(&raw, &found.part).map(|opened| (opened, Disposition::Inline)))
   }
 
-  async fn set_flags_at(&self, at: &MailRef, wanted: &[String]) -> Result<bool, MailFault> {
+  async fn change_flags_at(
+    &self,
+    at: &MailRef,
+    add: &[String],
+    remove: &[String],
+  ) -> Result<bool, MailFault> {
     let Some(held) = self.flags_at(at).await? else {
       return Ok(false);
     };
 
-    self.keep_flags_at(at, &flags_wanted(&held, wanted)?).await?;
+    self.keep_flags_at(at, &flags_changed(&held, add, remove)).await?;
 
     Ok(true)
   }
@@ -666,8 +666,13 @@ impl Mailbox for Pop3SmtpMailbox {
     Box::pin(self.part_at(at, part))
   }
 
-  fn set_flags<'a>(&'a self, at: &'a MailRef, wanted: &'a [String]) -> Pending<'a, bool> {
-    Box::pin(self.set_flags_at(at, wanted))
+  fn change_flags<'a>(
+    &'a self,
+    at: &'a MailRef,
+    add: &'a [String],
+    remove: &'a [String],
+  ) -> Pending<'a, bool> {
+    Box::pin(self.change_flags_at(at, add, remove))
   }
 
   fn move_message<'a>(

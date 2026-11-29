@@ -289,7 +289,7 @@ folder with no role is shown), `role` (`inbox`, `sent`, `drafts`, `junk`, `trash
 |---|---|---|
 | `GET /accounts/{accountName}/messages` | query `folderName?`, `q?`, `labelId?`, `before?`, `after?`, `limit?` | a page of messages, newest first |
 | `GET /accounts/{accountName}/messages/{messageId}` | | the message with its bodies |
-| `PATCH /accounts/{accountName}/messages/{messageId}` | `flags`, `labelIds`, `folderName?` | the message as it now stands |
+| `PATCH /accounts/{accountName}/messages/{messageId}` | `addFlags?`, `removeFlags?`, `addLabelIds?`, `removeLabelIds?`, `folderName?` | the message as it now stands |
 | `DELETE /accounts/{accountName}/messages/{messageId}` | | 204; only a message in spam or trash is deleted |
 | `GET /accounts/{accountName}/messages/{messageId}/parts/{partId}/content` | | the part's bytes (「Byte answers」) |
 | `GET /accounts/{accountName}/threads/{threadId}` | query `folderName?` | the thread with every message's bodies |
@@ -304,14 +304,18 @@ folder with no role is shown), `role` (`inbox`, `sent`, `drafts`, `junk`, `trash
   `limit` is 1 to 100, 50 where none is given.
 - **A page leaves the bodies out:** each message of a page has `text` and `html` null, and a message read
   alone or in its thread carries them. `parts` says whether a message has a body of each kind either way.
-- **A change of a message** names the whole of what it should carry: `flags`, the flags it should hold among
-  those a request may set, and `labelIds`, every label it should carry. What it carries beyond that is taken
-  off, what it lacks is set, and a flag no request may set is left as it is. `folderName`, where it names
-  another folder, then moves the message there, and the answer is the message under its new id. A server
+- **A change of a message** names only what changes, and leaves everything it does not name as it is:
+  `addFlags` sets flags and `removeFlags` takes them off, among those a request may set; `addLabelIds` puts
+  labels on and `removeLabelIds` takes them off, each one the account holds. A flag or a label set already, or
+  taken off already, is left as it is, and a flag no request may set stays as the message carries it. A change
+  naming none of the five fields, or naming one flag or label both to add and to take off, is refused 400
+  `bad-request`, its sentence naming the fields to give. `folderName`, where it names another folder, then
+  moves the message there, and the answer is the message under its new id. A server
   that does not say where a moved message landed has it found by its `Message-ID`; where nothing finds it,
   the answer is 204.
 - **The flags a request may set** are `\Seen`, `\Flagged`, `\Answered`, `$Forwarded`, `$Junk`, `$NotJunk` and
-  `$MDNSent`. A flag outside them is refused 422 `flag-not-settable` unless the message already carries it.
+  `$MDNSent`. A flag outside them, to add or to take off, is refused 422 `flag-not-settable`, and so is a
+  label's keyword named as a flag, its sentence naming the label field to give it in.
 - **On a POP3 account** the flags and labels are the service's own, kept on the message's or the draft's row
   in the store. A change whose `folderName` names a folder other than the message's own is refused 422
   `not-offered`, since mail there never moves, and a delete 422 `outside-trash`, since it has no spam or trash
@@ -577,7 +581,7 @@ The plugin `bmo-mail`: the MCP server `bmo-mail mcp` starts on standard input an
 | `mail_labels` | `GET /accounts/{accountName}/labels` | `accountName`; `after`, `limit` |
 | `mail_messages` | `GET /accounts/{accountName}/messages` | `accountName`; `folderName`, `q`, `labelId`, `before`, `after`, `limit` |
 | `mail_message` | `GET /accounts/{accountName}/messages/{messageId}` | `accountName`, `messageId` |
-| `mail_update` | `PATCH /accounts/{accountName}/messages/{messageId}` | `accountName`, `messageId`, `flags`, `labelIds`; `folderName` |
+| `mail_update` | `PATCH /accounts/{accountName}/messages/{messageId}` | `accountName`, `messageId`; `addFlags`, `removeFlags`, `addLabelIds`, `removeLabelIds`, `folderName`, at least one |
 | `mail_thread` | `GET /accounts/{accountName}/threads/{threadId}` | `accountName`, `threadId` |
 | `mail_draft` | `POST /accounts/{accountName}/drafts` | `accountName`; `replyTo`, `replyAll`, `forward` |
 | `mail_draft_update` | `PATCH /accounts/{accountName}/drafts/{draftId}` | `accountName`, `draftId`; the fields to change |

@@ -35,7 +35,7 @@ const BODY_BYTES: usize = 2 * 1024 * 1024;
 
 /// The system flags and keywords a request may set or clear. A label's keyword is the other thing a request
 /// may set, and is checked by its own form.
-const SETTABLE: [&str; 7] =
+pub const SETTABLE: [&str; 7] =
   ["\\Seen", "\\Flagged", "\\Answered", "$Forwarded", "$Junk", "$NotJunk", "$MDNSent"];
 
 /// The headers a row and a message are read from.
@@ -674,37 +674,24 @@ pub async fn change_flags(
   connection.settle(done)
 }
 
-/// Gives a message the whole of the settable flags and label keywords `wanted` names: what it carries beyond
-/// them is taken off, what it lacks is set, and a flag no request may set is left as it is. A flag outside
-/// the settable ones is refused unless the message carries it already. Answers whether the message is there.
-pub async fn set_flags(session: &MailSession, at: &MailRef, wanted: &[String]) -> Result<bool, MailFault> {
+/// Sets the flags `add` names on a message and takes those `remove` names off, leaving every other flag as it
+/// is; the route has judged each one settable. Answers whether the message is there.
+pub async fn change_held_flags(
+  session: &MailSession,
+  at: &MailRef,
+  add: &[String],
+  remove: &[String],
+) -> Result<bool, MailFault> {
   let mut connection = session.folder(&at.folder).await?;
   let done = async {
     let found = uid_fetch(connection.session(), &[at.uid], "(UID FLAGS)").await?;
-    let Some(fetch) = found.first() else {
-      return Ok(false);
-    };
-    let held: Vec<String> = fetch.flags().map(|flag| flag_name(&flag)).collect();
 
-    if let Some(flag) = wanted.iter().find(|flag| !settable_flag(flag) && !held.contains(flag)) {
-      return Err(
-        Asked::rule("flag-not-settable", format!("{flag} is not a flag a request may set")).into(),
-      );
+    if found.is_empty() {
+      return Ok(false);
     }
 
-    let add: Vec<String> = wanted
-      .iter()
-      .filter(|flag| settable_flag(flag) && !held.contains(flag))
-      .cloned()
-      .collect();
-    let remove: Vec<String> = held
-      .iter()
-      .filter(|flag| settable_flag(flag) && !wanted.contains(flag))
-      .cloned()
-      .collect();
-
-    store_flags(connection.session(), &[at.uid], "+", &add).await?;
-    store_flags(connection.session(), &[at.uid], "-", &remove).await?;
+    store_flags(connection.session(), &[at.uid], "+", add).await?;
+    store_flags(connection.session(), &[at.uid], "-", remove).await?;
 
     Ok(true)
   }

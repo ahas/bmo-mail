@@ -1018,17 +1018,21 @@ export interface components {
         };
         /** @description What a part of a message is to the message. */
         PartKind: "attachment" | "text" | "html" | "inline";
-        /** @description A message's change: the whole of the flags and labels it should carry, and the folder it should be in. */
+        /**
+         * @description A message's change: the flags to set and to take off, the labels to put on and to take off, and the folder it
+         *     should be in. What it does not name stays as it is.
+         */
         MessagePatch: {
-            /** @description The flags it should hold among those a request may set. */
-            flags: string[];
-            /** @description Every label it should carry. */
-            labelIds: string[];
-            /**
-             * @description The folder to move it to.
-             * @default null
-             */
-            folderName: string | null;
+            /** @description The flags to set, among those a request may set. */
+            addFlags?: string[];
+            /** @description The flags to take off, among those a request may set. */
+            removeFlags?: string[];
+            /** @description The labels to put on, by their ids. */
+            addLabelIds?: string[];
+            /** @description The labels to take off, by their ids. */
+            removeLabelIds?: string[];
+            /** @description The folder to move it to. */
+            folderName?: string | null;
         };
         /** @description A read receipt sent. */
         Receipt: {

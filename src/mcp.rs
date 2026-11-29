@@ -176,17 +176,26 @@ struct MessageInput {
   message_id: String,
 }
 
-/// A message's change: the whole of its flags and labels, and the folder to move it to.
+/// A message's change: the flags to set and to take off, the labels to put on and to take off, and the folder to
+/// move it to. What it does not name stays as it is; it names at least one.
 #[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct UpdateInput {
   account_name: String,
   message_id: String,
-  /// Every flag it should hold among `\Seen`, `\Flagged`, `\Answered`, `$Forwarded`, `$Junk`, `$NotJunk` and
-  /// `$MDNSent`; one left out is taken off.
-  flags: Vec<String>,
-  /// Every label it should carry.
-  label_ids: Vec<String>,
+  /// Flags to set, among `\Seen`, `\Flagged`, `\Answered`, `$Forwarded`, `$Junk`, `$NotJunk` and `$MDNSent`.
+  #[serde(default)]
+  add_flags: Vec<String>,
+  /// Flags to take off, among the same.
+  #[serde(default)]
+  remove_flags: Vec<String>,
+  /// Labels to put on, by the ids mail_labels answers.
+  #[serde(default)]
+  add_label_ids: Vec<String>,
+  /// Labels to take off, by their ids.
+  #[serde(default)]
+  remove_label_ids: Vec<String>,
+  /// The folder to move it to.
   #[serde(default)]
   folder_name: Option<String>,
 }
@@ -282,7 +291,7 @@ pub fn tools() -> Vec<MailTool> {
     tool(
       "mail_labels",
       "An account's labels in their order: each one's id, which mail_messages takes as labelId and mail_update \
-       among labelIds, its name and its colour.",
+       in addLabelIds and removeLabelIds, its name and its colour.",
       "GET /accounts/{accountName}/labels",
       |client, asked: AccountListInput| async move {
         let query = ListQuery {
@@ -321,13 +330,16 @@ pub fn tools() -> Vec<MailTool> {
     ),
     tool(
       "mail_update",
-      "Change a message's flags or labels, or move it to a folder: flags and labelIds are the whole of what it \
-       should carry. A moved message answers under its new id.",
+      "Set or take off a message's flags and labels, or move it to a folder: addFlags, removeFlags, addLabelIds \
+       and removeLabelIds change only what they name, and at least one field is given. A moved message answers \
+       under its new id.",
       "PATCH /accounts/{accountName}/messages/{messageId}",
       |client, asked: UpdateInput| async move {
         let patch = MessagePatch {
-          flags: asked.flags,
-          label_ids: asked.label_ids,
+          add_flags: asked.add_flags,
+          remove_flags: asked.remove_flags,
+          add_label_ids: asked.add_label_ids,
+          remove_label_ids: asked.remove_label_ids,
           folder_name: asked.folder_name,
         };
         let changed = client.change_message(&asked.account_name, &asked.message_id, &patch).await;

@@ -5258,34 +5258,43 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "flags": {
+          "addFlags": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "The flags it should hold among those a request may set."
+            "description": "The flags to set, among those a request may set."
           },
-          "labelIds": {
+          "removeFlags": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Every label it should carry."
+            "description": "The flags to take off, among those a request may set."
+          },
+          "addLabelIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The labels to put on, by their ids."
+          },
+          "removeLabelIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The labels to take off, by their ids."
           },
           "folderName": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The folder to move it to.",
-            "default": null
+            "description": "The folder to move it to."
           }
         },
-        "required": [
-          "flags",
-          "labelIds"
-        ],
-        "description": "A message's change: the whole of the flags and labels it should carry, and the folder it should be in."
+        "description": "A message's change: the flags to set and to take off, the labels to put on and to take off, and the folder it\nshould be in. What it does not name stays as it is."
       },
       "Receipt": {
         "type": "object",
@@ -6588,7 +6597,7 @@
     },
     {
       "name": "mail_labels",
-      "description": "An account's labels in their order: each one's id, which mail_messages takes as labelId and mail_update among labelIds, its name and its colour.",
+      "description": "An account's labels in their order: each one's id, which mail_messages takes as labelId and mail_update in addLabelIds and removeLabelIds, its name and its colour.",
       "input": {
         "description": "A page of an account's folders or labels.",
         "type": "object",
@@ -6725,9 +6734,9 @@
     },
     {
       "name": "mail_update",
-      "description": "Change a message's flags or labels, or move it to a folder: flags and labelIds are the whole of what it should carry. A moved message answers under its new id.",
+      "description": "Set or take off a message's flags and labels, or move it to a folder: addFlags, removeFlags, addLabelIds and removeLabelIds change only what they name, and at least one field is given. A moved message answers under its new id.",
       "input": {
-        "description": "A message's change: the whole of its flags and labels, and the folder to move it to.",
+        "description": "A message's change: the flags to set and to take off, the labels to put on and to take off, and the folder to\nmove it to. What it does not name stays as it is; it names at least one.",
         "type": "object",
         "properties": {
           "accountName": {
@@ -6736,21 +6745,40 @@
           "messageId": {
             "type": "string"
           },
-          "flags": {
-            "description": "Every flag it should hold among `\\Seen`, `\\Flagged`, `\\Answered`, `$Forwarded`, `$Junk`, `$NotJunk` and\n`$MDNSent`; one left out is taken off.",
+          "addFlags": {
+            "description": "Flags to set, among `\\Seen`, `\\Flagged`, `\\Answered`, `$Forwarded`, `$Junk`, `$NotJunk` and `$MDNSent`.",
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "default": []
           },
-          "labelIds": {
-            "description": "Every label it should carry.",
+          "removeFlags": {
+            "description": "Flags to take off, among the same.",
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "default": []
+          },
+          "addLabelIds": {
+            "description": "Labels to put on, by the ids mail_labels answers.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "removeLabelIds": {
+            "description": "Labels to take off, by their ids.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
           },
           "folderName": {
+            "description": "The folder to move it to.",
             "type": [
               "string",
               "null"
@@ -6761,9 +6789,7 @@
         "additionalProperties": false,
         "required": [
           "accountName",
-          "messageId",
-          "flags",
-          "labelIds"
+          "messageId"
         ]
       },
       "output": {

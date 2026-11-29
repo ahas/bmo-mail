@@ -30,6 +30,7 @@ export type MailMessage = Schemas["Message"];
 export type MailMessagePage = Schemas["MessagePage"];
 export type MailPart = Schemas["Part"];
 export type MailThread = Schemas["Thread"];
+export type MailMessagePatch = Schemas["MessagePatch"];
 export type MailLabel = Schemas["Label"];
 export type MailAddress = Schemas["Address"];
 export type Draft = Schemas["Draft"];

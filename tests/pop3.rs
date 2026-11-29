@@ -13,14 +13,15 @@ use std::time::Duration;
 
 use bmo_mail::client::{ClientFailure, MailClient};
 use bmo_mail::http::{Standing, router};
+use bmo_mail::labels::label_keyword;
 use bmo_mail::mail::{RuleAction, RuleCondition, RuleField, RuleMatch};
 use bmo_mail::secrets::Secrets;
 use bmo_mail::settings::Settings;
 use bmo_mail::store::Store;
 use bmo_mail::wire::{
-  DraftPatch, EventQuery, Fields, Mailbox, MessagePatch, MessageQuery, NewAccount, NewDraft, NewLabel,
-  NewReceipt, NewRule, NewRuleRun, NewSend, NewServer, PartKind, Protocol, Role, RuleMatching, Security,
-  SendState,
+  DraftPatch, EventQuery, Fields, Mailbox, Message, MessagePatch, MessageQuery, NewAccount, NewDraft,
+  NewLabel, NewReceipt, NewRule, NewRuleRun, NewSend, NewServer, PartKind, Protocol, Role, RuleMatching,
+  Security, SendState,
 };
 use bmo_mail::wording::Wording;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -406,9 +407,8 @@ async fn a_pop3_inbox_is_listed_read_and_its_attachment_served_while_mail_never_
       "box",
       &notes.id,
       &MessagePatch {
-        flags: vec!["\\Seen".to_owned()],
-        label_ids: Vec::new(),
-        folder_name: None,
+        add_flags: vec!["\\Seen".to_owned()],
+        ..MessagePatch::default()
       },
     )
     .await
@@ -419,9 +419,8 @@ async fn a_pop3_inbox_is_listed_read_and_its_attachment_served_while_mail_never_
       "box",
       &notes.id,
       &MessagePatch {
-        flags: vec!["\\Seen".to_owned()],
-        label_ids: Vec::new(),
         folder_name: Some("Drafts".to_owned()),
+        ..MessagePatch::default()
       },
     )
     .await;
@@ -514,6 +513,92 @@ async fn a_pop3_inbox_is_listed_read_and_its_attachment_served_while_mail_never_
 
   assert_eq!((messages, drafts), (0, 0), "the account's rows go with it");
   assert_eq!(fixture.drop.lock().unwrap().deletes, 0, "nothing is deleted from the maildrop");
+}
+
+#[tokio::test]
+async fn a_change_sets_and_takes_off_only_what_it_names_and_one_naming_nothing_is_refused() {
+  let fixture = fixture("partial", &[("u-hello", HELLO)], false).await;
+  let client = &fixture.client;
+  let page = client.messages("box", &MessageQuery::default()).await.expect("the inbox lists");
+  let hello = &page.items[0];
+  let label = client
+    .create_label(
+      "box",
+      &NewLabel {
+        name: "Notes".to_owned(),
+        colour: "#3366cc".to_owned(),
+      },
+    )
+    .await
+    .expect("the label is made");
+  let change = |patch: MessagePatch| async move {
+    client
+      .change_message("box", &hello.id, &patch)
+      .await
+      .map(|changed| changed.expect("it stays"))
+  };
+
+  change(MessagePatch {
+    add_flags: vec!["\\Seen".to_owned(), "\\Flagged".to_owned()],
+    add_label_ids: vec![label.id.clone()],
+    ..MessagePatch::default()
+  })
+  .await
+  .expect("the flags and the label are set");
+
+  let unstarred = change(MessagePatch {
+    remove_flags: vec!["\\Flagged".to_owned()],
+    ..MessagePatch::default()
+  })
+  .await
+  .expect("the star is taken off");
+
+  assert_eq!(unstarred.flags, ["\\Seen"], "the flag not named stays");
+  assert_eq!(unstarred.label_ids, std::slice::from_ref(&label.id), "the label not named stays");
+
+  let unlabelled = change(MessagePatch {
+    remove_label_ids: vec![label.id.clone()],
+    ..MessagePatch::default()
+  })
+  .await
+  .expect("the label is taken off");
+
+  assert_eq!((unlabelled.flags, unlabelled.label_ids), (vec!["\\Seen".to_owned()], Vec::new()));
+
+  let refused = |answer: Result<Message, ClientFailure>| match answer {
+    Err(ClientFailure::Answered {
+      status,
+      answer: Some(answer),
+      ..
+    }) => (status, answer.code, answer.error),
+    other => panic!("not refused: {other:?}"),
+  };
+  let (status, code, error) = refused(change(MessagePatch::default()).await);
+
+  assert_eq!((status, code.as_str()), (400, "bad-request"));
+  assert!(error.contains("give addFlags"), "the refusal names the fields to give: {error}");
+
+  let (status, code, _) = refused(
+    change(MessagePatch {
+      add_flags: vec!["\\Seen".to_owned()],
+      remove_flags: vec!["\\Seen".to_owned()],
+      ..MessagePatch::default()
+    })
+    .await,
+  );
+
+  assert_eq!((status, code.as_str()), (400, "bad-request"));
+
+  let (status, code, error) = refused(
+    change(MessagePatch {
+      add_flags: vec![label_keyword(&label.id)],
+      ..MessagePatch::default()
+    })
+    .await,
+  );
+
+  assert_eq!((status, code.as_str()), (422, "flag-not-settable"));
+  assert!(error.contains("addLabelIds"), "the refusal names where a label goes: {error}");
 }
 
 #[tokio::test]

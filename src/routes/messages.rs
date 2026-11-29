@@ -6,11 +6,12 @@ use axum::response::Response;
 
 use crate::announcements::{MESSAGE_CHANGED, folder_now, message_gone};
 use crate::http::{Answer, Call, Guard, Operation, Refused, Route, answer, inline, nothing, schema};
+use crate::imap::messages::{SETTABLE, settable_flag};
 use crate::keys::thread_key;
 use crate::labels::{label_id_of, label_keyword, list_labels};
 use crate::members::message;
 use crate::routes::downloads::part_answer;
-use crate::routes::requests::{Asked, message_at, with_account};
+use crate::routes::requests::{Asked, MailFault, message_at, with_account};
 use crate::wire::{Message, MessagePatch, MessageQuery, Page, Thread, ThreadQuery};
 
 const ACCOUNT: (&str, &str) = ("accountName", "The account's name, unique among its owner's accounts.");
@@ -110,19 +111,37 @@ impl Route for ChangeMessage {
     let id = call.key("messageId").await?;
     let patch: MessagePatch = call.body().await?;
 
+    judged(&patch).map_err(MailFault::from)?;
+
     with_account(&mut call, |mail| async move {
       let at = message_at(&id)?;
       let labels = list_labels(mail.standing.store.pool(), &mail.key()).await?;
 
-      if let Some(unknown) = patch.label_ids.iter().find(|id| !labels.iter().any(|label| &label.id == *id))
+      let held = |id: &String| labels.iter().any(|label| &label.id == id);
+
+      if let Some(unknown) = patch.add_label_ids.iter().chain(&patch.remove_label_ids).find(|id| !held(id))
       {
-        return Err(Asked::rule("unknown-label", format!("the account holds no label {unknown}")).into());
+        return Err(
+          Asked::rule(
+            "unknown-label",
+            format!("the account holds no label {unknown}; take a label id from the account's labels"),
+          )
+          .into(),
+        );
       }
 
-      let mut wanted: Vec<String> =
-        patch.flags.iter().filter(|flag| label_id_of(flag).is_none()).cloned().collect();
-
-      wanted.extend(patch.label_ids.iter().map(|id| label_keyword(id)));
+      let add: Vec<String> = patch
+        .add_flags
+        .iter()
+        .cloned()
+        .chain(patch.add_label_ids.iter().map(|id| label_keyword(id)))
+        .collect();
+      let remove: Vec<String> = patch
+        .remove_flags
+        .iter()
+        .cloned()
+        .chain(patch.remove_label_ids.iter().map(|id| label_keyword(id)))
+        .collect();
 
       let destination = patch.folder_name.filter(|folder| *folder != at.folder);
 
@@ -132,7 +151,7 @@ impl Route for ChangeMessage {
         return Err(Asked::rule("unknown-folder", "the mailbox holds no folder of that name").into());
       }
 
-      if !mail.mailbox.set_flags(&at, &wanted).await? {
+      if !mail.mailbox.change_flags(&at, &add, &remove).await? {
         return Err(Asked::not_found("no message has that id").into());
       }
 
@@ -170,6 +189,44 @@ impl Route for ChangeMessage {
 }
 
 crate::route!(ChangeMessage);
+
+// A change judged before the mailbox is asked: it names something, each flag is one a request may set and no
+// label's keyword, and nothing is named both to add and to take off.
+fn judged(patch: &MessagePatch) -> Result<(), Asked> {
+  if patch.names_nothing() {
+    return Err(Asked::bad_request(
+      "the change names nothing; give addFlags, removeFlags, addLabelIds, removeLabelIds or folderName",
+    ));
+  }
+
+  for flag in patch.add_flags.iter().chain(&patch.remove_flags) {
+    if label_id_of(flag).is_some() {
+      return Err(Asked::rule(
+        "flag-not-settable",
+        format!("{flag} is a label's keyword; give its label id in addLabelIds or removeLabelIds"),
+      ));
+    }
+
+    if !settable_flag(flag) {
+      return Err(Asked::rule(
+        "flag-not-settable",
+        format!("{flag} is not a flag a request may set; set only {}", SETTABLE.join(", ")),
+      ));
+    }
+  }
+
+  let both = |add: &[String], remove: &[String]| add.iter().find(|one| remove.contains(one)).cloned();
+
+  if let Some(one) = both(&patch.add_flags, &patch.remove_flags)
+    .or_else(|| both(&patch.add_label_ids, &patch.remove_label_ids))
+  {
+    return Err(Asked::bad_request(format!(
+      "{one} is named both to add and to take off; name it in one of the two"
+    )));
+  }
+
+  Ok(())
+}
 
 /// `DELETE /accounts/{accountName}/messages/{messageId}`: deletion for good, from spam or trash alone.
 pub struct DeleteMessage;

@@ -15,6 +15,7 @@ import type {
   MailLabel,
   MailMessage,
   MailMessagePage,
+  MailMessagePatch,
   MailRule,
   MailSend,
   MailServer,
@@ -117,17 +118,18 @@ export interface MailChange {
   folderName?: string;
 }
 
-// The whole of the flags and labels a message should carry once the change is made, as the route takes them.
-function changed(message: MailMessage, change: MailChange): { flags: string[]; labelIds: string[]; folderName?: string } {
-  const flags = new Set(message.flags);
-  const labels = new Set(message.labelIds);
+// A change as the route takes it: only the fields it names, each list the members to add or to take off.
+function patchOf(change: MailChange): MailMessagePatch {
+  const named = (list: string[] | undefined) => (list === undefined || list.length === 0 ? undefined : list);
+  const patch: MailMessagePatch = {
+    addFlags: named(change.add),
+    removeFlags: named(change.remove),
+    addLabelIds: named(change.addLabels),
+    removeLabelIds: named(change.removeLabels),
+    folderName: change.folderName,
+  };
 
-  for (const flag of change.add ?? []) flags.add(flag);
-  for (const flag of change.remove ?? []) flags.delete(flag);
-  for (const id of change.addLabels ?? []) labels.add(id);
-  for (const id of change.removeLabels ?? []) labels.delete(id);
-
-  return { flags: [...flags], labelIds: [...labels], ...(change.folderName === undefined ? {} : { folderName: change.folderName }) };
+  return Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) as MailMessagePatch;
 }
 
 // The folder of a role, by its name, where the mailbox has one.
@@ -187,7 +189,11 @@ export function mailApi(account: string) {
   // One message changed; the answer is the message as it now stands, under its new id where it moved, or
   // null where the server did not say where it landed.
   async function change(message: MailMessage, asked: MailChange): Promise<MailMessage | null> {
-    const answer = await $fetch<MailMessage | undefined>(at(`/messages/${segment(message.id)}`), { method: "PATCH", body: changed(message, asked) });
+    const patch = patchOf(asked);
+
+    if (Object.keys(patch).length === 0) return message;
+
+    const answer = await $fetch<MailMessage | undefined>(at(`/messages/${segment(message.id)}`), { method: "PATCH", body: patch });
 
     return answer ?? null;
   }
