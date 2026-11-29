@@ -50,10 +50,13 @@ flowchart TD
   reads the console's login accounts.
 - **The service checks its bearer token, and that the role and the owner key are given.** It takes both as the
   console's word, the bearer token being what makes them the console's: the role compared against the screen's,
-  the owner key an opaque string of 1 to 200 characters, compared exactly, never parsed and never answered. Every account stands under
+  the owner key an opaque string of 1 to 200 characters, compared exactly and never answered. Every account stands under
   the key that added it, and a key reaches only its own: another owner's account is answered as if it did not
   stand. A caller holding a token may act for any key, so the service's token is the harness's alone and the
   console's credential the console's alone.
+- **Where the delegation chain judges a mail server's link, the owner key is read as the account's id,** the
+  whole number the chain names a person by: a key that is not one reaches only the platform's servers and is
+  refused a change.
 - **The administrator's key** is the setting `accounts.administrator`. The accounts imported from the accounts
   file are that key's (`docs/mail.md`, 「The accounts file, imported once」), and the harness plugin acts for
   it unless it is told another (「The harness plugin」). The key is an owner key like any other; no route turns
