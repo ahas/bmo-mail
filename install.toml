@@ -7,10 +7,12 @@ install = 1
 restart = "systemctl --user restart bmo-mail.service"
 
 [[needs]]
+build = true
 program = "cargo"
 what = "Builds the service; the Rust toolchain from https://rustup.rs."
 
 [[needs]]
+build = true
 program = "bun"
 what = "Builds the console bundle at every release; the Bun runtime from https://bun.sh."
 
