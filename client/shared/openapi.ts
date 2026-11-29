@@ -1434,6 +1434,10 @@ export interface components {
             code: string;
             /** @description The English sentence, for a log. */
             error: string;
+            /** @description Who may do what was refused, beside a refusal of what the caller may not do. */
+            whoMay?: string | null;
+            /** @description The step the caller takes instead, beside a refusal of what the caller may not do. */
+            next?: string | null;
         };
     };
     responses: {

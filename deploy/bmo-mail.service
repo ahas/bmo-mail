@@ -13,8 +13,8 @@ WorkingDirectory=%h/.local/share/bmo-mail/deploy
 ExecStart=%h/.local/share/bmo-mail/deploy/bin/bmo-mail serve
 Restart=always
 RestartSec=2
-# A stop waits for the service to end on its own, however long its open streams and
-# in-hand requests take; it is never escalated to a kill.
+# Running work runs to its end: a stop waits for the service to end on its own, however long
+# its open streams and in-hand requests take, and is never escalated to a kill.
 TimeoutStopSec=infinity
 
 [Install]

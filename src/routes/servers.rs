@@ -12,8 +12,8 @@ use crate::http::{
 use crate::routes::requests::{Asked, MailFault};
 use crate::servers::organisation::Offering;
 use crate::servers::{
-  MailServer, ServerDraft, ServerFields, account_count, chain_link, change, ids_held, keep, own_holder,
-  probe, remove,
+  MailServer, ServerDraft, ServerFields, account_count, chain_link, change, ids_held, keep, link_writers,
+  own_holder, probe, remove,
 };
 use crate::wire::{
   NewServer, NewServerTest, OutgoingServers, Page, Server, ServerHolder, ServerPatch, ServerQuery,
@@ -129,6 +129,13 @@ async fn named_server(call: &mut Call) -> Result<(String, MailServer, bool), Ref
     .ok_or_else(|| Refused::not_found("no server has that id"))?;
 
   Ok((owner, server, may_change))
+}
+
+/// The refusal of a change of a server the owner may read and not change, saying who may and what to do instead.
+fn may_not(server: &MailServer, change: &str) -> Refused {
+  Refused::forbidden(format!("the owner may not {change} the server"))
+    .who_may(link_writers(&server.holder))
+    .next(format!("Ask one of them to {change} it, or keep a server of your own."))
 }
 
 /// The holder a link names for a change, its servers written on the chain in the owner's name; none for the
@@ -315,7 +322,7 @@ impl Route for ChangeServer {
     let (owner, server, may_change) = named_server(&mut call).await?;
 
     if !may_change {
-      return Err(Refused::forbidden("the owner may not change the server"));
+      return Err(may_not(&server, "change"));
     }
 
     let mut fields = server.draft.fields();
@@ -387,7 +394,7 @@ impl Route for DeleteServer {
     let (owner, server, may_change) = named_server(&mut call).await?;
 
     if !may_change {
-      return Err(Refused::forbidden("the owner may not remove the server"));
+      return Err(may_not(&server, "remove"));
     }
 
     let standing = call.standing();

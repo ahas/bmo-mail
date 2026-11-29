@@ -2,6 +2,7 @@
 //! 「The contract」). Each route states its own part of the OpenAPI document beside its answer; the plumbing
 //! here knows none of them by name.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
@@ -12,6 +13,7 @@ use axum::extract::{DefaultBodyLimit, FromRequestParts, Query, RawPathParams, Re
 use axum::http::{Method, StatusCode, header};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{MethodFilter, MethodRouter};
+use bmo_app_service::Refusal;
 use schemars::generate::SchemaGenerator;
 use schemars::{JsonSchema, Schema};
 use serde::Serialize;
@@ -188,13 +190,16 @@ pub const OWNER_ROLE: &str = "owner-role";
 /// The longest an owner key may be.
 const OWNER_KEY_LONGEST: usize = 200;
 
-/// A refusal: a status, and a body of the kebab-case code a caller matches on and the English sentence for a
-/// log (`docs/api.md`, 「Refusals」).
+/// A refusal: a status, and a body in the platform's refusal shape, the kebab-case code a caller matches on, the
+/// English sentence for a log, and where the caller may not do what it asked, who may and the step it takes
+/// instead (`docs/api.md`, 「Refusals」).
 #[derive(Debug, PartialEq, Eq)]
 pub struct Refused {
   pub status: StatusCode,
-  pub code: &'static str,
+  pub code: Cow<'static, str>,
   pub error: String,
+  pub who_may: Option<String>,
+  pub next: Option<String>,
 }
 
 impl Refused {
@@ -202,9 +207,23 @@ impl Refused {
   pub fn new(status: StatusCode, code: &'static str, error: impl Into<String>) -> Self {
     Self {
       status,
-      code,
+      code: Cow::Borrowed(code),
       error: error.into(),
+      who_may: None,
+      next: None,
     }
+  }
+
+  /// Who may do what was refused.
+  pub fn who_may(mut self, who: impl Into<String>) -> Self {
+    self.who_may = Some(who.into());
+    self
+  }
+
+  /// The step the caller takes instead.
+  pub fn next(mut self, next: impl Into<String>) -> Self {
+    self.next = Some(next.into());
+    self
   }
 
   /// A body or a query not of the route's shape.
@@ -228,9 +247,35 @@ impl Refused {
   }
 }
 
+impl From<bmo_app_service::Refused> for Refused {
+  fn from(refused: bmo_app_service::Refused) -> Self {
+    let Refusal {
+      code,
+      error,
+      who_may,
+      next,
+    } = refused.refusal;
+
+    Self {
+      status: refused.status,
+      code: Cow::Owned(code),
+      error,
+      who_may,
+      next,
+    }
+  }
+}
+
 impl IntoResponse for Refused {
   fn into_response(self) -> Response {
-    bmo_app_service::code_problem(self.status, self.code, self.error)
+    let refusal = Refusal {
+      code: self.code.into_owned(),
+      error: self.error,
+      who_may: self.who_may,
+      next: self.next,
+    };
+
+    bmo_app_service::refusal(self.status, refusal)
   }
 }
 
@@ -332,7 +377,7 @@ impl Call {
     let key = header_of(&self.request, OWNER_KEY);
 
     if key.is_empty() {
-      return Err(Refused::forbidden("the request names no owner key"));
+      return Err(no_owner_key());
     }
 
     if key.chars().count() > OWNER_KEY_LONGEST {
@@ -384,14 +429,18 @@ fn screen_reader(request: &Request) -> Result<(), Refused> {
   let allowed = Role::named(header_of(request, OWNER_ROLE)).is_some_and(|held| held.allows(SCREEN_ROLE));
 
   if !allowed {
-    return Err(Refused::forbidden(format!(
-      "the request names no role allowing the screen's, {}",
-      SCREEN_ROLE.as_str()
-    )));
+    return Err(
+      Refused::forbidden(format!(
+        "the request names no role allowing the screen's, {}",
+        SCREEN_ROLE.as_str()
+      ))
+      .who_may(format!("a reader holding the role {} or one above it", SCREEN_ROLE.as_str()))
+      .next("Call through the console signed in as a reader holding that role, which sets Owner-Role."),
+    );
   }
 
   if header_of(request, OWNER_KEY).is_empty() {
-    return Err(Refused::forbidden("the request names no owner key"));
+    return Err(no_owner_key());
   }
 
   Ok(())
@@ -411,8 +460,19 @@ fn administrator(standing: &Standing, request: &Request) -> Result<(), Refused> 
   if service || header_of(request, OWNER_ROLE) == ADMINISTRATOR {
     Ok(())
   } else {
-    Err(Refused::forbidden("a removal is the platform administrator's alone"))
+    Err(
+      Refused::forbidden("a removal is the platform administrator's alone")
+        .who_may("the platform administrator, by the service's token or a console call with Owner-Role administrator")
+        .next("Ask the platform administrator to remove the owner or the unit."),
+    )
   }
+}
+
+/// The refusal of a request that names no owner key to act for.
+fn no_owner_key() -> Refused {
+  Refused::forbidden("the request names no owner key")
+    .who_may("a call naming the owner it acts for in Owner-Key")
+    .next("Call through the console, which sets Owner-Key, or name the owner key in Owner-Key.")
 }
 
 /// The role a console call names to reach a removal.

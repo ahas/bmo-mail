@@ -23,6 +23,18 @@ pub fn own_holder(owner: &str) -> String {
   format!("{OWN}{owner}")
 }
 
+/// Who may change what a holder holds, as a refusal names them: the person whose own it is, the heads of a unit
+/// and of the units above it, or the writers of the platform's link.
+pub fn link_writers(holder: &str) -> String {
+  match holder.strip_prefix("unit:") {
+    _ if holder.starts_with(OWN) => "the owner whose own server it is".to_owned(),
+    Some(unit) => {
+      format!("the heads of the unit {unit} and of the units above it, as the delegation chain says")
+    }
+    None => "the writers of the platform's link on the delegation chain".to_owned(),
+  }
+}
+
 /// A link of the delegation chain a server may stand under, `platform` or `unit:<id>`, as written; none where
 /// it is not one.
 pub fn chain_link(link: &str) -> Option<String> {

@@ -108,7 +108,8 @@ pub async fn serve(settings: Settings) -> Result<(), String> {
   let (stop, stopping) = tokio::sync::watch::channel(false);
   let watching = tokio::spawn(watcher::watch(Arc::clone(&standing), stopping));
   let closing = Arc::clone(&standing);
-  let served = bmo_app_service::serve_until(listener, router, async move {
+  let running_work = bmo_app_service::manifest!()?.running_work;
+  let served = bmo_app_service::serve_as_until(listener, router, running_work, async move {
     bmo_app_service::shutdown_signal().await;
     closing.events.close();
   })

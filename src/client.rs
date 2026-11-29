@@ -29,7 +29,7 @@ pub enum ClientFailure {
   /// it came.
   Answered {
     status: u16,
-    answer: Option<WireError>,
+    answer: Option<Box<WireError>>,
     body: String,
   },
   /// Nothing answered at the address.

@@ -432,8 +432,14 @@ none was found. It reads no account.
 
 ## Refusals
 
-Every refusal is the common error shape, a status and a body of `code` and `error`, the English sentence for a
-log. A route answers the common codes of the conventions where they apply, and these of its own:
+Every refusal is the platform's refusal shape (bmo-app-sdk's `docs/service.md`, 「Refusals and notices」), a
+status and a body of `code` and `error`, the English sentence for a log; a refusal of what the caller may not do,
+every 403 `forbidden`, also carries `whoMay`, who may do it, and `next`, the step the caller takes instead. A
+missing role or owner key names a reader the console signs in; a removal names the platform administrator; a
+server's or a link's change names the link's writers on the delegation chain, the heads of the unit and of the
+units above it or the platform link's writers, and the next step to ask one of them or keep a server of one's
+own. A refusal of anything else leaves both out. A route answers the common codes of the conventions where they
+apply, and these of its own:
 
 | Status | Code | When |
 |---|---|---|

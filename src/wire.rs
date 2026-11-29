@@ -16,6 +16,12 @@ pub struct WireError {
   pub code: String,
   /// The English sentence, for a log.
   pub error: String,
+  /// Who may do what was refused, beside a refusal of what the caller may not do.
+  #[serde(rename = "whoMay", default, skip_serializing_if = "Option::is_none")]
+  pub who_may: Option<String>,
+  /// The step the caller takes instead, beside a refusal of what the caller may not do.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub next: Option<String>,
 }
 
 /// A page of a list.

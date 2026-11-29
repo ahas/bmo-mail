@@ -60,7 +60,8 @@ Send only what the person asked to be sent, to the recipients they named.
 
 ## Refusals
 
-A refusal is a tool error whose text is JSON: `status`, `code` and `error`, the service's sentence.
+A refusal is a tool error whose text is JSON: `status`, `code` and `error`, the service's sentence; a refusal of
+what the owner may not do also carries `whoMay`, who may do it, and `next`, the step to take instead.
 
 | `code` | What to do |
 |---|---|
@@ -73,6 +74,7 @@ A refusal is a tool error whose text is JSON: `status`, `code` and `error`, the 
 | `send-too-late` | Give a `sendAt` within the undo span, or leave it out. |
 | `upstream-failed` | The mail server did not answer. Ask again later. |
 | `unauthorized` | The server's token is wrong. Report it; do not read the token yourself. |
+| `forbidden` | The owner may not do this. Do not retry; tell the person who may (`whoMay`) and what to do next (`next`). |
 
 JSON with `error` and no `code` means the service could not be reached, or (after `mail_update` with
 `folderName`) the message moved but its new id was not given: list the target folder with `mail_messages` to

@@ -92,9 +92,14 @@ impl Reach {
     }
   }
 
+  /// The unit's address, without a trailing slash.
+  pub fn address(&self) -> &str {
+    &self.address
+  }
+
   /// The token as it stands now, a file's surrounding whitespace dropped. The sentence names the file, never
   /// what it holds.
-  fn token(&self) -> Result<String, Failure> {
+  pub fn token(&self) -> Result<String, Failure> {
     let file = match &self.token {
       Token::Given(token) => return Ok(token.clone()),
       Token::File(file) => file,
@@ -125,25 +130,6 @@ impl Reach {
   /// `POST path` with `body`, read as `T`.
   pub async fn post<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T, Failure> {
     self.send(self.request(Method::POST, path)?.json(body)).await
-  }
-
-  /// A call of any method, with headers of its own and a body where one is given, read as `T`.
-  pub async fn call<T: DeserializeOwned>(
-    &self,
-    method: Method,
-    path: &str,
-    headers: &[(&str, &str)],
-    body: Option<&Value>,
-  ) -> Result<T, Failure> {
-    let request = headers
-      .iter()
-      .fold(self.request(method, path)?, |request, (name, value)| request.header(*name, *value));
-    let request = match body {
-      Some(body) => request.json(body),
-      None => request,
-    };
-
-    self.send(request).await
   }
 
   async fn send<T: DeserializeOwned>(&self, request: RequestBuilder) -> Result<T, Failure> {

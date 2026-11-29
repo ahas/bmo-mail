@@ -79,3 +79,8 @@ value = "http://127.0.0.1:{{port.mail.server}}"
 file = "env/web-console.env"
 key = "MAIL_TOKEN"
 value = "{{token.mail.console}}"
+
+# A skill of the service's, handed with the first call of its tools.
+[[skill]]
+name = "bmo-mail"
+dir = "plugin/skills/bmo-mail"

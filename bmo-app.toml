@@ -98,3 +98,19 @@ value = "http://127.0.0.1:{{port.mail.server}}"
 file = "env/web-console.env"
 key = "MAIL_TOKEN"
 value = "{{token.mail.console}}"
+
+# The service's standing line in every agent's brain, held by its holder: when to reach for it.
+[[memory]]
+key = "mail.when"
+type = "tip"
+recall_condition = "a person's sent mail of a day"
+text = "Read the person's sent mail of that day with bmo/mail_sent."
+
+# How its tools are used, handed with the first call of any of them.
+[[skill]]
+name = "bmo-mail"
+dir = "plugin/skills/bmo-mail"
+
+# The release a person's machine runs, packed as an artifact: what it keeps beside the binaries.
+[artifact]
+keep = ["console", "settings.toml", "plugin"]
