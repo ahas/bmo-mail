@@ -623,16 +623,15 @@ The tool `sent-mail` under `tools/`, in the tool host's manifest format, protoco
   `outlook` or `graph`, the road it was read on; `node`, the person's node; and `messages`, in the order they
   were sent, each `subject`, `sentAt` in epoch milliseconds and `recipients`, each `name`, `address` (null
   where the road gave none) and `kind`, `to`, `cc` or `bcc`.
-- **A refusal is a tool result marked an error,** its English sentence saying why: the owner's account the
-  deployment's own caller acts for is linked nowhere; the account has no machine of its own; agency, the
-  receiver or the account service could not be asked; a setting the call needs is not
-  given or its token file does not read; the day is not a date; or neither road stood, with each road's reason.
+- **A refusal is a tool result marked an error,** its English sentence saying why: the caller's supervisor has
+  no account of its own to act as; the account has no machine of its own; agency or the receiver could not be
+  asked; a setting the call needs is not given or its token file does not read; the day is not a date; or
+  neither road stood, with each road's reason.
 
 | Reached | How |
 |---|---|
-| agency | `GET /supervisors/{supervisorName}`, else `GET /role-agents`, for the account the caller acts for; `GET /person-nodes` for the node that account chose, its record marked `default`, else `own` |
-| the receiver | `GET /owner`, the owner's sender, where the caller acts for no account |
-| the account service | `GET /senders/{senderId}/user`, the account the owner's sender is linked to |
+| agency | `GET /person-nodes` for the node the acting account chose, its record marked `default`, else `own` |
+| the receiver | `GET /acting-account?supervisor=`, with the caller's own name, for the account that supervisor acts as: the account agency registers as its owner, never another's |
 | the node service | `POST /nodes/{nodeName}/runs`, as the caller `bmo-mail` with the token of its own, the command in `powershell`, the day's bounds handed as variables |
 | an optional page-token service | `POST /page-tokens`, as its caller with the token of its own, for the account and the scopes `Mail.ReadBasic`, `Mail.Read` and `Mail.ReadWrite` |
 | Microsoft Graph | the messages of the person's `sentitems` folder sent within the day, with the page token |
@@ -692,10 +691,10 @@ the settings folder.
 | `wording` | `time_zone` | the time zone dates are written in | `Asia/Seoul` |
 | `console` | `dir` | the bundle build's folder: `module.js`, `style.css`, `words.json`, `layer.json` and every chunk the module loads | `console` |
 | `console` | `token` | the console's credential, which reaches the console face and the routes the screen uses | none: no console face is served |
-| `agency` | `address` | agency's control address, which the hosted tool asks whose account a caller acts for and which node is that account's | none: the tool reads no one's mail |
+| `agency` | `address` | agency's control address, which the hosted tool asks which node is an account's | none: the tool reads no one's mail |
 | `agency` | `token_file` | the file holding the token the tool presents to agency | none |
-| `receiver` | `address`, `token_file` | the receiver, which the hosted tool asks for the owner's sender | none: the deployment's own callers read no one's mail |
-| `account_service` | `address`, `token_file` | the account service, which the service asks for its servers' delegation chain (「Servers」) and the hosted tool for the account the owner's sender is linked to | none: only a person's own servers stand, and the deployment's own callers read no one's mail |
+| `receiver` | `address`, `token_file` | the receiver, which the hosted tool asks for the account the caller's supervisor acts as | none: the tool reads no one's mail |
+| `account_service` | `address`, `token_file` | the account service, which the service asks for its servers' delegation chain (「Servers」) | none: only a person's own servers stand |
 | `system_mail` | `token`, `token_file` | the credential the account service presents for the platform's system mail (「System mail」) | none: only the service's token reaches the system mail's routes |
 | `system_mail` | `secrets_dir` | the secret store's folder, the data root's `env/`, the platform's space a system mail's secret address is read under, each unit's space standing in `units/` below it | none: a system mail that names a secret is refused |
 | `node` | `address` | the node service's address, where the hosted tool makes its runs | none: the Outlook road does not stand |

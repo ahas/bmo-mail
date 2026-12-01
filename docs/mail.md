@@ -853,20 +853,22 @@ it is called is `docs/api.md`, 「The hosted tool」.
 ```mermaid
 flowchart TD
   BMO["a person's BMO"] -->|bmo/mail_sent| Tool["the tool: bmo-mail tool"]
-  Tool -->|"whose account, which node"| Agency[agency]
-  Tool -->|"the owner's account, for the deployment's own callers"| Owner["the receiver and the account service"]
+  Tool -->|"whose account"| Receiver[the receiver]
+  Tool -->|"which node"| Agency[agency]
   Tool -->|"a run, as the caller bmo-mail"| Node[the node service]
   Node -->|the hub| PC["the person's PC: the running Outlook"]
   Tool -->|"a page token, for the account"| Tokens[page-token service]
   Tool -->|"the person's token"| Graph[Microsoft Graph]
 ```
 
-- **Whose mail.** The caller is the agent the tool session is held by. The account it acts for is the
-  `ownerAccount` agency gives the supervisor of that name, else the role agent of that name. A caller agency
-  names no account for is the deployment's own, and acts for the owner's account: the account the account
-  service links to the receiver's owner sender. Where that link stands nowhere, the call is refused saying so.
-  No argument names a person: a caller reads its own person's mail and nobody else's.
-- **Which machine.** Every account reads on the node it chose among agency's records of its nodes, the owner's
+- **Whose mail.** The caller is the supervisor the tool session is held by, and the account it acts for is that
+  supervisor's own alone: the `account` the receiver's `GET /acting-account` answers for the caller's own name,
+  which is the `ownerAccount` agency registers for that supervisor and never another's. No argument names a
+  person: a caller reads its own person's mail and nobody else's. Where the receiver answers no account the call
+  is refused, and nothing is read in its place: no supervisor of that name (404 `unknown-supervisor`), a
+  supervisor agency registers with no owner account (409 `no-owner-account`), or one it files under an
+  organisation unit rather than an account (409 `units-supervisor`).
+- **Which machine.** Every account reads on the node it chose among agency's records of its nodes, the acting
   account as any other: the record it marks `default`, else the record of its `own` machine. An account with
   neither, whatever designations it holds, has no machine of its own and is refused saying so before any machine
   is asked anything.

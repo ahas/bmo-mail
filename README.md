@@ -8,7 +8,7 @@ itself, runs filter rules as mail arrives, finds sender logos, holds a sent mess
 span so it can be taken back, and says on its own event stream what came and what changed. It calls no other
 service. Its hosted tool, `bmo/mail_sent`, reads what a person sent on a day from the Outlook
 on their own PC, else from Microsoft Graph with a token an optional page-token service lends for them, through agency,
-the receiver, the account service, the node service and that page-token service. A coding harness takes it through its MCP server, `bmo-mail mcp`, and the `bmo-mail` skill; a console
+the receiver, the node service and that page-token service. A coding harness takes it through its MCP server, `bmo-mail mcp`, and the `bmo-mail` skill; a console
 takes its screen through the bundle in `client/`, which the service serves with its manifest, as `docs/api.md`
 states.
 

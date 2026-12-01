@@ -1,6 +1,7 @@
 //! A person's sent mail, read on their own machine (`docs/mail.md`, 「A person's sent mail, read on their own
-//! machine」): the caller's own account and its own node read from agency, then the day's sent mail read on the
-//! Outlook road, else on the Graph road, each message's subject, recipients and sending time alone.
+//! machine」): the account the caller's supervisor acts as, the node that account chose, then the day's sent
+//! mail read on the Outlook road, else on the Graph road, each message's subject, recipients and sending time
+//! alone.
 
 pub mod call;
 pub mod graph;
@@ -11,7 +12,7 @@ use chrono_tz::Tz;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::clients::accounts::Accounts;
+use crate::clients::Failure;
 use crate::clients::agency::Agency;
 use crate::clients::receiver::Receiver;
 use crate::settings::Settings;
@@ -142,25 +143,17 @@ fn midnight(date: NaiveDate, zone: Tz) -> DateTime<Utc> {
     .map_or_else(|| start.and_utc(), |moment| moment.with_timezone(&Utc))
 }
 
-/// The owner's account: the account the account service links to the receiver's owner sender; none where it is
-/// linked to none.
-async fn owner_account(settings: &Settings, http: &reqwest::Client) -> Result<Option<String>, String> {
-  let receiver = Receiver::new(&settings.receiver, http.clone())
-    .map_err(|why| format!("the receiver could not be asked: {why}"))?;
-  let accounts = Accounts::new(&settings.account_service, http.clone())
-    .map_err(|why| format!("the account service could not be asked: {why}"))?;
-  let sender = receiver
-    .owner_sender()
-    .await
-    .map_err(|why| format!("the receiver could not be asked: {why}"))?;
-
-  accounts
-    .user_of(sender)
-    .await
-    .map_err(|why| format!("the account service could not be asked: {why}"))
+/// The sentence for a call the receiver gave no account to act as: its refusal names the supervisor and why it
+/// stands for none, and a failure to reach the receiver says that instead.
+fn acting_refused(agent: &str, why: Failure) -> String {
+  match why {
+    Failure::Refused { .. } => format!("{agent} has no account of its own to act as: {why}"),
+    other => format!("the receiver could not be asked: {other}"),
+  }
 }
 
-/// The day's sent mail of the person `agent` acts for, read on their own node; refused with an English sentence.
+/// The day's sent mail of the person the supervisor `agent` acts as, read on their own node; refused with an
+/// English sentence.
 pub async fn read(
   settings: &Settings,
   agent: &str,
@@ -174,14 +167,11 @@ pub async fn read(
     .map_err(|_| format!("the time zone {} is none the tool knows", settings.wording.time_zone))?;
   let day = Day::of(ask.day.as_deref(), zone, now)?;
   let http = reqwest::Client::new();
+  let receiver = Receiver::new(&settings.receiver, http.clone())
+    .map_err(|why| format!("the receiver could not be asked: {why}"))?;
+  let account = receiver.acting_account(agent).await.map_err(|why| acting_refused(agent, why))?;
   let unasked = |why| format!("agency could not be asked: {why}");
   let agency = Agency::new(&settings.agency, http.clone()).map_err(unasked)?;
-  let account = match agency.account_of(agent).await.map_err(unasked)? {
-    Some(account) => account,
-    None => owner_account(settings, &http).await?.ok_or_else(|| {
-      format!("{agent} acts for the owner's account, which the owner's sender is linked to none of")
-    })?,
-  };
   let node = agency
     .chosen_node(&account)
     .await

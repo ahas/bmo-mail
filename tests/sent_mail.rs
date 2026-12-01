@@ -1,7 +1,8 @@
 //! The hosted tool (`docs/mail.md`, 「A person's sent mail, read on their own machine」), called as the tool host
-//! calls it, against stand-ins of agency, the node service, the page-token service and Microsoft Graph served here: whose
-//! person and which machine, the Outlook road and the Graph road in their order, what each upstream is asked
-//! with which token, and the refusals. The schemas the tool's folder keeps are the types'.
+//! calls it, against stand-ins of the receiver, agency, the node service, the page-token service and Microsoft
+//! Graph served here: whose account the caller's supervisor acts as and which machine that account chose, the
+//! Outlook road and the Graph road in their order, what each upstream is asked with which token, and the
+//! refusals. The schemas the tool's folder keeps are the types'.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -25,7 +26,6 @@ use serde_json::{Value, json};
 
 const AGENCY_TOKEN: &str = "agency-test-token";
 const RECEIVER_TOKEN: &str = "receiver-test-token";
-const ACCOUNTS_TOKEN: &str = "accounts-test-token";
 const NODE_TOKEN: &str = "node-caller-test-token";
 const TOKENS_CALLER: &str = "tokens-caller-test-token";
 const PAGE_TOKEN: &str = "page-test-token";
@@ -54,8 +54,8 @@ enum Tokens {
 struct Upstreams {
   outlook: Outlook,
   tokens: Tokens,
-  /// Whether the account service links the receiver's owner sender to an account.
-  owner_linked: bool,
+  /// Each supervisor name the receiver was asked to act as, with the token it was asked with, in order.
+  acting: Vec<(String, String)>,
   runs: Vec<(String, Value, String)>,
   page_tokens: Vec<(Value, String)>,
   graph_pages: Vec<(Option<String>, String)>,
@@ -83,52 +83,47 @@ fn packed(answer: &Value) -> String {
   STANDARD.encode(gzip.finish().expect("the answer is packed"))
 }
 
-async fn supervisor(headers: HeaderMap, Segment(name): Segment<String>) -> Response {
-  if bearer(&headers) != AGENCY_TOKEN {
-    return refused(StatusCode::UNAUTHORIZED, "unauthorized");
-  }
-
-  match name.as_str() {
-    "u60" => axum::Json(json!({ "name": "u60", "ownerAccount": 60 })).into_response(),
-    "bmo" => axum::Json(json!({ "name": "bmo", "ownerAccount": null })).into_response(),
-    _ => refused(StatusCode::NOT_FOUND, "not-found"),
-  }
-}
-
-async fn owner(headers: HeaderMap) -> Response {
+/// The receiver's acting account route: the account each supervisor acts as, and the refusals of the ones
+/// that stand for no account of their own.
+async fn acting_account(
+  State(upstreams): State<Shared>,
+  headers: HeaderMap,
+  Query(query): Query<Vec<(String, String)>>,
+) -> Response {
   if bearer(&headers) != RECEIVER_TOKEN {
     return refused(StatusCode::UNAUTHORIZED, "unauthorized");
   }
+  let supervisor = query
+    .iter()
+    .find(|(name, _)| name == "supervisor")
+    .map(|(_, value)| value.clone())
+    .unwrap_or_default();
 
-  axum::Json(json!({ "senderId": 7, "room": 70 })).into_response()
-}
+  upstreams
+    .lock()
+    .expect("the stand-in's record opens")
+    .acting
+    .push((supervisor.clone(), bearer(&headers)));
 
-async fn sender_user(
-  State(upstreams): State<Shared>,
-  headers: HeaderMap,
-  Segment(sender): Segment<i64>,
-) -> Response {
-  if bearer(&headers) != ACCOUNTS_TOKEN {
-    return refused(StatusCode::UNAUTHORIZED, "unauthorized");
+  let acts_as = |account: i64| {
+    axum::Json(json!({
+      "supervisor": supervisor.clone(),
+      "account": account,
+      "administrator": false,
+    }))
+    .into_response()
+  };
+
+  match supervisor.as_str() {
+    "u60" => acts_as(60),
+    "u61" => acts_as(61),
+    "u4" => acts_as(4),
+    // The platform's own BMO: registered, but with no owner account of its own.
+    "bmo" => refused(StatusCode::CONFLICT, "no-owner-account"),
+    // A supervisor agency files under an organisation unit instead of an account.
+    "unit-12" => refused(StatusCode::CONFLICT, "units-supervisor"),
+    _ => refused(StatusCode::NOT_FOUND, "unknown-supervisor"),
   }
-
-  if sender == 7 && upstreams.lock().expect("the stand-in's record opens").owner_linked {
-    axum::Json(json!({ "user": 4 })).into_response()
-  } else {
-    refused(StatusCode::NOT_FOUND, "not-found")
-  }
-}
-
-async fn role_agents(headers: HeaderMap) -> Response {
-  if bearer(&headers) != AGENCY_TOKEN {
-    return refused(StatusCode::UNAUTHORIZED, "unauthorized");
-  }
-
-  axum::Json(json!({ "items": [
-    { "name": "actor-01", "role": "actor", "ownerAccount": null },
-    { "name": "actor-u61", "role": "actor", "ownerAccount": "61" },
-  ] }))
-  .into_response()
 }
 
 async fn person_nodes(headers: HeaderMap) -> Response {
@@ -222,13 +217,12 @@ async fn graph_messages(
 }
 
 /// The stand-in served on a free port of this machine, with a data root whose settings name it for every
-/// upstream, `u4` as the owner's node and `9` as the account it knows him by; the server ends with the test's
-/// runtime.
+/// upstream; the server ends with the test's runtime.
 async fn stand_in(name: &str, outlook: Outlook, tokens: Tokens) -> (Shared, PathBuf) {
   let upstreams = Arc::new(Mutex::new(Upstreams {
     outlook,
     tokens,
-    owner_linked: true,
+    acting: Vec::new(),
     runs: Vec::new(),
     page_tokens: Vec::new(),
     graph_pages: Vec::new(),
@@ -239,10 +233,7 @@ async fn stand_in(name: &str, outlook: Outlook, tokens: Tokens) -> (Shared, Path
     .route("/v1.0/me/mailFolders/sentitems/messages", get(graph_messages))
     .with_state((Arc::clone(&upstreams), address.clone()));
   let router = Router::new()
-    .route("/supervisors/{name}", get(supervisor))
-    .route("/role-agents", get(role_agents))
-    .route("/owner", get(owner))
-    .route("/senders/{sender}/user", get(sender_user))
+    .route("/acting-account", get(acting_account))
     .route("/person-nodes", get(person_nodes))
     .route("/nodes/{node}/runs", post(run))
     .route("/page-tokens", post(page_token))
@@ -273,7 +264,6 @@ fn data_root(name: &str, address: &str) -> PathBuf {
     format!(
       "[agency]\naddress = \"{address}\"\ntoken_file = \"agency.token\"\n\
        [receiver]\naddress = \"{address}\"\ntoken_file = \"receiver.token\"\n\
-       [account_service]\naddress = \"{address}\"\ntoken = \"{ACCOUNTS_TOKEN}\"\n\
        [node]\naddress = \"{address}\"\ntoken_file = \"node.token\"\n\
        [page_tokens]\naddress = \"{address}\"\ntoken_file = \"tokens.token\"\n\
        [graph]\naddress = \"{address}/v1.0\"\n"
@@ -341,6 +331,11 @@ async fn the_outlook_road_reads_the_callers_own_persons_day_on_their_node() {
   assert!(reading.contains("01:00 First (cc: Lead <lead@example.com>)"), "{reading}");
 
   let upstreams = upstreams.lock().expect("the stand-in's record opens");
+  assert_eq!(
+    upstreams.acting,
+    [("u60".to_owned(), RECEIVER_TOKEN.to_owned())],
+    "the receiver is asked for the account the caller's own supervisor acts as"
+  );
   let (node, body, token) = &upstreams.runs[0];
   assert_eq!((node.as_str(), token.as_str()), ("u60", NODE_TOKEN));
   assert_eq!(body["account"], json!("60"));
@@ -398,7 +393,7 @@ async fn an_account_that_chose_no_node_and_owns_no_machine_is_refused_before_any
   let (upstreams, root) =
     stand_in("unchosen", Outlook::Answers(json!({ "standing": true })), Tokens::Hands).await;
 
-  let why = refusal_text(&answer(&call(&root, "actor-u61", json!({})), morning()).await);
+  let why = refusal_text(&answer(&call(&root, "u61", json!({})), morning()).await);
 
   assert!(why.contains("the account 61 has no machine of its own"), "{why}");
   let upstreams = upstreams.lock().expect("the stand-in's record opens");
@@ -406,15 +401,15 @@ async fn an_account_that_chose_no_node_and_owns_no_machine_is_refused_before_any
 }
 
 #[tokio::test]
-async fn the_owner_reads_on_the_co_owned_node_he_chose_under_his_own_account() {
+async fn a_person_reads_on_the_co_owned_node_his_account_chose_before_his_own_machine() {
   let (upstreams, root) = stand_in(
-    "owner",
+    "chosen",
     Outlook::Answers(json!({ "standing": false, "reason": "no Outlook is running" })),
     Tokens::Hands,
   )
   .await;
 
-  let result = answer(&call(&root, "bmo", json!({})), morning()).await;
+  let result = answer(&call(&root, "u4", json!({})), morning()).await;
 
   assert_eq!(result["structuredContent"]["node"], json!("u4"), "{result}");
   let upstreams = upstreams.lock().expect("the stand-in's record opens");
@@ -428,16 +423,51 @@ async fn the_owner_reads_on_the_co_owned_node_he_chose_under_his_own_account() {
 }
 
 #[tokio::test]
-async fn an_owner_linked_to_no_account_reads_nobodys_mail() {
+async fn a_supervisor_with_no_owner_account_of_its_own_is_refused() {
   let (upstreams, root) =
-    stand_in("unlinked", Outlook::Answers(json!({ "standing": true })), Tokens::Hands).await;
-  upstreams.lock().expect("the stand-in's record opens").owner_linked = false;
+    stand_in("no-account", Outlook::Answers(json!({ "standing": true })), Tokens::Hands).await;
 
   let why = refusal_text(&answer(&call(&root, "bmo", json!({})), morning()).await);
 
+  assert!(why.contains("bmo has no account of its own to act as"), "{why}");
+  assert!(why.contains("no-owner-account"), "{why}");
+  let upstreams = upstreams.lock().expect("the stand-in's record opens");
+  assert_eq!(upstreams.acting, [("bmo".to_owned(), RECEIVER_TOKEN.to_owned())]);
   assert!(
-    why.contains("bmo acts for the owner's account, which the owner's sender is linked to none of"),
-    "{why}"
+    upstreams.runs.is_empty() && upstreams.page_tokens.is_empty(),
+    "no account, so no reading"
+  );
+}
+
+#[tokio::test]
+async fn a_supervisor_filed_under_an_organisation_unit_is_refused() {
+  let (upstreams, root) =
+    stand_in("units", Outlook::Answers(json!({ "standing": true })), Tokens::Hands).await;
+
+  let why = refusal_text(&answer(&call(&root, "unit-12", json!({})), morning()).await);
+
+  assert!(why.contains("unit-12 has no account of its own to act as"), "{why}");
+  assert!(why.contains("units-supervisor"), "{why}");
+  let upstreams = upstreams.lock().expect("the stand-in's record opens");
+  assert!(
+    upstreams.runs.is_empty() && upstreams.page_tokens.is_empty(),
+    "a unit stands for no person"
+  );
+}
+
+#[tokio::test]
+async fn a_caller_the_receiver_knows_no_supervisor_of_is_refused() {
+  let (upstreams, root) =
+    stand_in("unknown", Outlook::Answers(json!({ "standing": true })), Tokens::Hands).await;
+
+  let why = refusal_text(&answer(&call(&root, "actor-01", json!({})), morning()).await);
+
+  assert!(why.contains("actor-01 has no account of its own to act as"), "{why}");
+  assert!(why.contains("unknown-supervisor"), "{why}");
+  let upstreams = upstreams.lock().expect("the stand-in's record opens");
+  assert!(
+    upstreams.runs.is_empty() && upstreams.page_tokens.is_empty(),
+    "no account, so no reading"
   );
 }
 

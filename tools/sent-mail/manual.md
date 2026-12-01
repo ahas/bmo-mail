@@ -26,8 +26,8 @@ An answer with `isError: true` is a refusal and its text says why.
 |---|---|
 | `the day <day> is not a date written YYYY-MM-DD` | Call again with `day` as `YYYY-MM-DD`, or leave it out for today. |
 | `The arguments are not the tool's` | Pass only `day`. |
-| `the account <name> has no machine of its own` or `... is shared with other accounts` | The person has no PC of their own bound. Say so; do not retry. |
-| `... acts for the owner's account, which the owner's sender is linked to none of` | Your session acts for no person's account. Say so; do not retry. |
+| `the account <name> has no machine of its own` | The person has no PC of their own bound. Say so; do not retry. |
+| `<supervisor> has no account of its own to act as: ...` | Your supervisor stands for no person's account, or is no supervisor at all. Say so; do not retry. |
 | `neither road stood on <node>: Outlook: ...; Graph: ...` | Tell the person to sign in to the classic Outlook on their PC and leave it running, then call again. |
-| `agency could not be asked`, `the receiver could not be asked`, `the account service could not be asked` | A service did not answer. Try once more; if it still fails, report the sentence. |
+| `agency could not be asked`, `the receiver could not be asked` | A service did not answer. Try once more; if it still fails, report the sentence. |
 | A sentence starting `ERROR:` | The tool is not set up for this session. Report the sentence to the owner. |

@@ -59,18 +59,18 @@ time_zone = "Asia/Seoul"
 # deployment names its own, and a road whose upstream is not named does not stand. Each takes its token as
 # `token` itself or as `token_file`; a token file is read at each call, its surrounding whitespace dropped.
 [agency]
-# Agency's control address, where the tool reads whose account a caller acts for and which node is its own.
+# Agency's control address, where the tool reads which node is an account's own.
 address = ""
 token_file = ""
 
 [receiver]
-# The receiver's address, where the tool reads the owner's sender for a caller that acts for no account.
+# The receiver's address, where the tool reads the account the caller's supervisor acts as.
 address = ""
 token_file = ""
 
 [account_service]
-# The account service's address, where the service reads its mail servers' delegation chain and the tool reads the
-# account the owner's sender is linked to (docs/api.md, 「What the service reaches」).
+# The account service's address, where the service reads its mail servers' delegation chain
+# (docs/api.md, 「What the service reaches」).
 address = ""
 token_file = ""
 
