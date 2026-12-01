@@ -74,12 +74,18 @@ pub struct MailClient {
 
 impl MailClient {
   /// A client acting for no owner: it reaches the one route the screen does not use alone, the health.
+  /// The call travels the road the base gives `address`: the service's socket beside its port where one
+  /// answers on this machine, its address everywhere else.
   pub fn new(address: impl Into<String>, token: impl Into<String>) -> Self {
+    let address = address.into().trim_end_matches('/').to_owned();
+
     Self {
-      address: address.into().trim_end_matches('/').to_owned(),
       token: token.into(),
       owner: None,
-      http: reqwest::Client::new(),
+      http: bmo_app_transport::apply(reqwest::Client::builder(), &address)
+        .build()
+        .unwrap_or_default(),
+      address,
     }
   }
 

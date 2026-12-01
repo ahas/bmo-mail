@@ -106,12 +106,11 @@ fn unpack(stdout: &str) -> Result<Answer, String> {
 /// stand otherwise.
 pub async fn read(
   upstream: &Upstream,
-  http: &reqwest::Client,
   node: &str,
   account: &str,
   day: &Day,
 ) -> Result<Vec<SentMessage>, String> {
-  let service = NodeService::new(upstream, http.clone()).map_err(|why| why.to_string())?;
+  let service = NodeService::new(upstream).map_err(|why| why.to_string())?;
   let ask = RunAsk {
     account,
     command: SCRIPT,

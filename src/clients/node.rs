@@ -42,8 +42,8 @@ pub struct Run {
 pub struct NodeService(Reach);
 
 impl NodeService {
-  pub fn new(upstream: &Upstream, http: reqwest::Client) -> Result<Self, Failure> {
-    Reach::of(NAME, upstream, http).map(Self)
+  pub fn new(upstream: &Upstream) -> Result<Self, Failure> {
+    Reach::of(NAME, upstream).map(Self)
   }
 
   /// Runs `ask` on `node` and answers its end.

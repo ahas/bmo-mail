@@ -10,7 +10,7 @@ pub mod receiver;
 
 use std::path::PathBuf;
 
-use reqwest::{Method, RequestBuilder};
+use reqwest::{Client, Method, RequestBuilder};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -61,18 +61,25 @@ enum Token {
   File(PathBuf),
 }
 
+/// The client of one unit's address, on the road the base gives it: the unit's socket beside its port
+/// where one answers on this machine, its address everywhere else.
+pub fn client(address: &str) -> Client {
+  bmo_app_transport::apply(Client::builder(), address).build().unwrap_or_default()
+}
+
 /// A unit reached at its address with its token.
 #[derive(Clone)]
 pub struct Reach {
   name: &'static str,
   address: String,
   token: Token,
-  http: reqwest::Client,
+  http: Client,
 }
 
 impl Reach {
-  /// The unit `name` as `upstream` names it; refused where the settings leave its address or its token out.
-  pub fn of(name: &'static str, upstream: &Upstream, http: reqwest::Client) -> Result<Self, Failure> {
+  /// The unit `name` as `upstream` names it, asked over the road its address gives; refused where the
+  /// settings leave its address or its token out.
+  pub fn of(name: &'static str, upstream: &Upstream) -> Result<Self, Failure> {
     let address = upstream.address.trim_end_matches('/');
     let token = match (upstream.token.trim(), &upstream.token_file) {
       ("", Some(file)) => Some(Token::File(file.clone())),
@@ -82,10 +89,10 @@ impl Reach {
 
     match token {
       Some(token) if !address.is_empty() => Ok(Self {
+        http: client(address),
         name,
         address: address.to_owned(),
         token,
-        http,
       }),
       _ => Err(Failure::Unconfigured(format!("the settings name no address and token for {name}"))),
     }

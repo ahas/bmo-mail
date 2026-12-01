@@ -30,8 +30,8 @@ struct Items<T> {
 pub struct Agency(Reach);
 
 impl Agency {
-  pub fn new(upstream: &Upstream, http: reqwest::Client) -> Result<Self, Failure> {
-    Reach::of(NAME, upstream, http).map(Self)
+  pub fn new(upstream: &Upstream) -> Result<Self, Failure> {
+    Reach::of(NAME, upstream).map(Self)
   }
 
   /// The node `account` chose, its id compared as written out: the record it marks `default`, else the record

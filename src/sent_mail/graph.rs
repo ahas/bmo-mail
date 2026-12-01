@@ -3,7 +3,7 @@
 //! the day, followed page by page.
 
 use chrono::{DateTime, SecondsFormat};
-use reqwest::Url;
+use reqwest::{Client, Url};
 use serde::Deserialize;
 
 use super::{Day, Recipient, RecipientKind, SentMessage};
@@ -123,11 +123,13 @@ fn next_page(graph: &str, link: &str) -> Result<Url, String> {
 pub async fn read(
   upstream: &Upstream,
   graph: &str,
-  http: &reqwest::Client,
   account: &str,
   day: &Day,
 ) -> Result<Vec<SentMessage>, String> {
-  let tokens = PageTokens::new(upstream, http.clone()).map_err(|why| why.to_string())?;
+  // Graph stands on another machine, so its calls travel its address; the page-token service next door
+  // reaches its own client, on the road its address gives it.
+  let http = Client::new();
+  let tokens = PageTokens::new(upstream).map_err(|why| why.to_string())?;
   let token = tokens.page_token(account, &SCOPES).await.map_err(|why| why.to_string())?.token;
   let mut next = Some(first_page(graph, day)?);
   let mut messages = Vec::new();

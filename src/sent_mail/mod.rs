@@ -166,22 +166,21 @@ pub async fn read(
     .parse()
     .map_err(|_| format!("the time zone {} is none the tool knows", settings.wording.time_zone))?;
   let day = Day::of(ask.day.as_deref(), zone, now)?;
-  let http = reqwest::Client::new();
-  let receiver = Receiver::new(&settings.receiver, http.clone())
-    .map_err(|why| format!("the receiver could not be asked: {why}"))?;
+  let receiver =
+    Receiver::new(&settings.receiver).map_err(|why| format!("the receiver could not be asked: {why}"))?;
   let account = receiver.acting_account(agent).await.map_err(|why| acting_refused(agent, why))?;
   let unasked = |why| format!("agency could not be asked: {why}");
-  let agency = Agency::new(&settings.agency, http.clone()).map_err(unasked)?;
+  let agency = Agency::new(&settings.agency).map_err(unasked)?;
   let node = agency
     .chosen_node(&account)
     .await
     .map_err(unasked)?
     .ok_or_else(|| format!("the account {account} has no machine of its own"))?;
 
-  let (road, mut messages) = match outlook::read(&settings.node, &http, &node, &account, &day).await {
+  let (road, mut messages) = match outlook::read(&settings.node, &node, &account, &day).await {
     Ok(messages) => (Road::Outlook, messages),
     Err(outlook) => {
-      match graph::read(&settings.page_tokens, &settings.graph.address, &http, &account, &day).await {
+      match graph::read(&settings.page_tokens, &settings.graph.address, &account, &day).await {
         Ok(messages) => (Road::Graph, messages),
         Err(graph) => {
           return Err(format!("neither road stood on {node}: Outlook: {outlook}; Graph: {graph}"));

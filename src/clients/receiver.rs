@@ -20,8 +20,8 @@ struct Acting {
 pub struct Receiver(Reach);
 
 impl Receiver {
-  pub fn new(upstream: &Upstream, http: reqwest::Client) -> Result<Self, Failure> {
-    Reach::of(NAME, upstream, http).map(Self)
+  pub fn new(upstream: &Upstream) -> Result<Self, Failure> {
+    Reach::of(NAME, upstream).map(Self)
   }
 
   /// The account `supervisor` acts as: its own owner account, never another's. Refused where the receiver

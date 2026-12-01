@@ -149,7 +149,7 @@ impl Organisation {
   /// The account service the settings name, or none.
   pub fn new(settings: &Settings) -> Self {
     Self {
-      account_service: Reach::of(NAME, &settings.account_service, reqwest::Client::new()).ok(),
+      account_service: Reach::of(NAME, &settings.account_service).ok(),
       chain: Mutex::new(None),
     }
   }
@@ -173,7 +173,9 @@ impl Organisation {
       return Ok(Some(chain.clone()));
     }
 
-    let chain = Chain::new(account_service.address(), &token, DECLARED_BY, WAIT);
+    // The chain is asked over the road the base gives the account service's address.
+    let chain =
+      Chain::new(account_service.address(), &token, DECLARED_BY, WAIT).with_road(bmo_app_transport::apply);
 
     *held = Some((token, chain.clone()));
     Ok(Some(chain))

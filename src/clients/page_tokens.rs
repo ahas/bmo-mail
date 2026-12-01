@@ -26,8 +26,8 @@ pub struct PageToken {
 pub struct PageTokens(Reach);
 
 impl PageTokens {
-  pub fn new(upstream: &Upstream, http: reqwest::Client) -> Result<Self, Failure> {
-    Reach::of(NAME, upstream, http).map(Self)
+  pub fn new(upstream: &Upstream) -> Result<Self, Failure> {
+    Reach::of(NAME, upstream).map(Self)
   }
 
   /// The token the service lends for `account`, holding one of `scopes`.
