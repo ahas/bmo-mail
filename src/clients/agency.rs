@@ -1,5 +1,5 @@
 //! Agency, as the hosted tool asks it (`docs/mail.md`, 「A person's sent mail, read on their own machine」):
-//! the account a caller acts for, and the node agency's record names for an account.
+//! the account a caller acts for, and the node an account chose among agency's records of its nodes.
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -32,20 +32,14 @@ struct PersonNodeRecord {
   owner_account: Value,
   node: String,
   #[serde(default)]
-  shared: bool,
+  own: bool,
+  #[serde(default)]
+  default: bool,
 }
 
 #[derive(Deserialize)]
 struct Items<T> {
   items: Vec<T>,
-}
-
-/// The node agency's record names for an account.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PersonNode {
-  pub node: String,
-  /// Whether the record shares the node with other accounts.
-  pub shared: bool,
 }
 
 /// Agency's control routes the tool reads.
@@ -76,20 +70,18 @@ impl Agency {
     )
   }
 
-  /// The node agency's record names for `account`, compared as the id written out; none where no record
-  /// names one.
-  pub async fn person_node(&self, account: &str) -> Result<Option<PersonNode>, Failure> {
+  /// The node `account` chose, its id compared as written out: the record it marks `default`, else the record
+  /// of its `own` machine; none where it holds neither. Whether the node is co-owned plays no part, since the
+  /// choice is the account's own.
+  pub async fn chosen_node(&self, account: &str) -> Result<Option<String>, Failure> {
     let records: Items<PersonNodeRecord> = self.0.get("/person-nodes").await?;
+    let (chosen, own): (Vec<_>, Vec<_>) = records
+      .items
+      .into_iter()
+      .filter(|record| account_id(&record.owner_account).as_deref() == Some(account))
+      .filter(|record| record.default || record.own)
+      .partition(|record| record.default);
 
-    Ok(
-      records
-        .items
-        .into_iter()
-        .find(|record| account_id(&record.owner_account).as_deref() == Some(account))
-        .map(|record| PersonNode {
-          node: record.node,
-          shared: record.shared,
-        }),
-    )
+    Ok(chosen.into_iter().chain(own).next().map(|record| record.node))
   }
 }

@@ -160,60 +160,6 @@ async fn owner_account(settings: &Settings, http: &reqwest::Client) -> Result<Op
     .map_err(|why| format!("the account service could not be asked: {why}"))
 }
 
-/// Where an account's sent mail is read: its own node, and the account agency's node records, the node service
-/// and the page-token service know it by.
-struct Place {
-  node: String,
-  account: String,
-}
-
-/// The account's place. The owner's account is known by the account `outlook.owner_account` names and reads on
-/// the node `outlook.owner_node` names, each where it names one; every account's node is otherwise the one
-/// agency's record names under the account it is known by, where the record is that account's alone. `owner` is
-/// the owner's account where it was read already.
-async fn place(
-  settings: &Settings,
-  http: &reqwest::Client,
-  agency: &Agency,
-  account: &str,
-  owner: Option<&str>,
-) -> Result<Place, String> {
-  let named_node = settings.outlook.owner_node.trim();
-  let named_account = settings.outlook.owner_account.trim();
-  let is_owner = if named_node.is_empty() && named_account.is_empty() {
-    false
-  } else {
-    match owner {
-      Some(owner) => owner == account,
-      None => owner_account(settings, http).await?.as_deref() == Some(account),
-    }
-  };
-  let known_by = if is_owner && !named_account.is_empty() { named_account } else { account }.to_owned();
-
-  if is_owner && !named_node.is_empty() {
-    return Ok(Place {
-      node: named_node.to_owned(),
-      account: known_by,
-    });
-  }
-
-  match agency
-    .person_node(&known_by)
-    .await
-    .map_err(|why| format!("agency could not be asked: {why}"))?
-  {
-    None => Err(format!("the account {known_by} has no machine of its own")),
-    Some(record) if record.shared => Err(format!(
-      "the account {known_by}'s node {} is shared with other accounts, so it is no machine of its own",
-      record.node
-    )),
-    Some(record) => Ok(Place {
-      node: record.node,
-      account: known_by,
-    }),
-  }
-}
-
 /// The day's sent mail of the person `agent` acts for, read on their own node; refused with an English sentence.
 pub async fn read(
   settings: &Settings,
@@ -230,17 +176,17 @@ pub async fn read(
   let http = reqwest::Client::new();
   let unasked = |why| format!("agency could not be asked: {why}");
   let agency = Agency::new(&settings.agency, http.clone()).map_err(unasked)?;
-  let (account, owner) = match agency.account_of(agent).await.map_err(unasked)? {
-    Some(account) => (account, None),
-    None => {
-      let owner = owner_account(settings, &http).await?.ok_or_else(|| {
-        format!("{agent} acts for the owner's account, which the owner's sender is linked to none of")
-      })?;
-
-      (owner.clone(), Some(owner))
-    }
+  let account = match agency.account_of(agent).await.map_err(unasked)? {
+    Some(account) => account,
+    None => owner_account(settings, &http).await?.ok_or_else(|| {
+      format!("{agent} acts for the owner's account, which the owner's sender is linked to none of")
+    })?,
   };
-  let Place { node, account } = place(settings, &http, &agency, &account, owner.as_deref()).await?;
+  let node = agency
+    .chosen_node(&account)
+    .await
+    .map_err(unasked)?
+    .ok_or_else(|| format!("the account {account} has no machine of its own"))?;
 
   let (road, mut messages) = match outlook::read(&settings.node, &http, &node, &account, &day).await {
     Ok(messages) => (Road::Outlook, messages),

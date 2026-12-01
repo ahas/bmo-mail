@@ -866,17 +866,16 @@ flowchart TD
   names no account for is the deployment's own, and acts for the owner's account: the account the account
   service links to the receiver's owner sender. Where that link stands nowhere, the call is refused saying so.
   No argument names a person: a caller reads its own person's mail and nobody else's.
-- **Which machine.** The owner's account reads on the node the setting `outlook.owner_node` names, where it
-  names one, since the owner's own record may be one he shares with accounts of his own. Any other account's
-  machine is the node agency's record of a person's node names for it, and only where that record is the
-  account's alone. An account with no record, or whose record shares the node with other accounts, has no
-  machine of its own and is refused saying so before any machine is asked anything, since the Outlook and the
-  sign-ins on a shared machine are another person's session.
-- **Whom the machine and the page token are asked for.** Every account is asked for by its own account, but
-  the owner's: agency keeps no node record for the administrator's account, so the owner's node is bound in
-  agency, and his page token lent by the page-token service, under an account of their own. The setting
-  `outlook.owner_account` names that account beside his node, and the run on his node and his page token are
-  asked under it, so the node service finds it among his node's owners.
+- **Which machine.** Every account reads on the node it chose among agency's records of its nodes, the owner's
+  account as any other: the record it marks `default`, else the record of its `own` machine. An account with
+  neither, whatever designations it holds, has no machine of its own and is refused saying so before any machine
+  is asked anything.
+- **A node several accounts co-own** is read for an account only where that account chose it. A co-owned node the
+  account has not chosen is never read, since the Outlook and the sign-ins on a common machine are another
+  person's session until the account itself names the node as its own place; the node service judges again, on
+  every run, that the account is among the node's owners.
+- **Whom the machine and the page token are asked for.** The account itself: the run on its node and its page
+  token name the account the caller acts for, the owner's own account for the deployment's own callers.
 - **Two roads, tried in order.** A road that does not stand hands the read to the next, and the answer names
   the road it came from. Where neither stands, the call is refused with each road's reason.
   1. **Outlook on the machine.** A command runs on the node through the node service's runs route, made as

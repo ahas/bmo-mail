@@ -83,13 +83,6 @@ token_file = ""
 # under; an organisation unit's own secrets stand in units/<unit>/ below it.
 secrets_dir = ""
 
-[outlook]
-# The node the owner's account reads its sent mail on; empty, its agency record is read as any account's.
-owner_node = ""
-# The account the owner is known by to agency's node records, the node service and the page-token service, which the run and
-# the page token for his sent mail name; empty, his own account.
-owner_account = ""
-
 [node]
 # The node service's address, where the tool runs the Outlook read as the caller bmo-mail.
 address = ""

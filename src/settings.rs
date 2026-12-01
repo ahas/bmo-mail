@@ -44,7 +44,6 @@ pub struct Settings {
   pub receiver: Upstream,
   pub account_service: Upstream,
   pub system_mail: SystemMail,
-  pub outlook: Outlook,
   pub node: Upstream,
   pub page_tokens: Upstream,
   pub graph: Graph,
@@ -175,18 +174,6 @@ impl SystemMail {
 
     (!read.is_empty()).then(|| read.to_owned())
   }
-}
-
-/// Where the Outlook road reads the owner's own account.
-#[derive(Clone, Debug, Deserialize)]
-pub struct Outlook {
-  /// The node the owner's account reads on; empty where its agency record is read as any account's.
-  #[serde(default)]
-  pub owner_node: String,
-  /// The account the owner is known by to agency's node records, the node service and the page-token service; empty where
-  /// it is his own.
-  #[serde(default)]
-  pub owner_account: String,
 }
 
 /// Microsoft Graph, which the hosted tool reads a person's sent items from with their page token.

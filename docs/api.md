@@ -630,8 +630,8 @@ The tool `sent-mail` under `tools/`, in the tool host's manifest format, protoco
 
 | Reached | How |
 |---|---|
-| agency | `GET /supervisors/{supervisorName}`, else `GET /role-agents`, for the account the caller acts for; `GET /person-nodes` for that account's node |
-| the receiver | `GET /owner`, the owner's sender, where the caller acts for no account or `outlook.owner_node` or `outlook.owner_account` is named |
+| agency | `GET /supervisors/{supervisorName}`, else `GET /role-agents`, for the account the caller acts for; `GET /person-nodes` for the node that account chose, its record marked `default`, else `own` |
+| the receiver | `GET /owner`, the owner's sender, where the caller acts for no account |
 | the account service | `GET /senders/{senderId}/user`, the account the owner's sender is linked to |
 | the node service | `POST /nodes/{nodeName}/runs`, as the caller `bmo-mail` with the token of its own, the command in `powershell`, the day's bounds handed as variables |
 | an optional page-token service | `POST /page-tokens`, as its caller with the token of its own, for the account and the scopes `Mail.ReadBasic`, `Mail.Read` and `Mail.ReadWrite` |
@@ -698,8 +698,6 @@ the settings folder.
 | `account_service` | `address`, `token_file` | the account service, which the service asks for its servers' delegation chain (「Servers」) and the hosted tool for the account the owner's sender is linked to | none: only a person's own servers stand, and the deployment's own callers read no one's mail |
 | `system_mail` | `token`, `token_file` | the credential the account service presents for the platform's system mail (「System mail」) | none: only the service's token reaches the system mail's routes |
 | `system_mail` | `secrets_dir` | the secret store's folder, the data root's `env/`, the platform's space a system mail's secret address is read under, each unit's space standing in `units/` below it | none: a system mail that names a secret is refused |
-| `outlook` | `owner_node` | the node the owner's account reads its sent mail on | none: its agency record is read as any account's |
-| `outlook` | `owner_account` | the account the owner is known by to agency's node records, the node service and the page-token service, which the run and the page token for his sent mail name (`docs/mail.md`, 「A person's sent mail, read on their own machine」) | none: his own account |
 | `node` | `address` | the node service's address, where the hosted tool makes its runs | none: the Outlook road does not stand |
 | `node` | `token_file` | the file holding the token the node service's configuration gives the caller `bmo-mail` | none |
 | `page_tokens` | `address` | the optional page-token service's address, where the hosted tool asks a page token | none: the Graph road does not stand |

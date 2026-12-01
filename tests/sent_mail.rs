@@ -137,9 +137,11 @@ async fn person_nodes(headers: HeaderMap) -> Response {
   }
 
   axum::Json(json!({ "items": [
-    { "ownerAccount": "61", "node": "u4", "shared": true, "setAt": 1 },
-    { "ownerAccount": "4", "node": "u4", "shared": true, "setAt": 1 },
-    { "ownerAccount": "60", "node": "u60", "shared": false, "setAt": 1 },
+    { "ownerAccount": "61", "node": "u4", "coOwned": true, "own": false, "default": false, "setAt": 1 },
+    { "ownerAccount": "4", "node": "host", "coOwned": false, "own": true, "default": false, "setAt": 1 },
+    { "ownerAccount": "4", "node": "u4", "coOwned": true, "own": false, "default": true, "setAt": 2 },
+    { "ownerAccount": "60", "node": "office", "coOwned": true, "own": false, "default": false, "setAt": 2 },
+    { "ownerAccount": "60", "node": "u60", "coOwned": false, "own": true, "default": false, "setAt": 1 },
   ] }))
   .into_response()
 }
@@ -272,7 +274,6 @@ fn data_root(name: &str, address: &str) -> PathBuf {
       "[agency]\naddress = \"{address}\"\ntoken_file = \"agency.token\"\n\
        [receiver]\naddress = \"{address}\"\ntoken_file = \"receiver.token\"\n\
        [account_service]\naddress = \"{address}\"\ntoken = \"{ACCOUNTS_TOKEN}\"\n\
-       [outlook]\nowner_node = \"u4\"\nowner_account = \"9\"\n\
        [node]\naddress = \"{address}\"\ntoken_file = \"node.token\"\n\
        [page_tokens]\naddress = \"{address}\"\ntoken_file = \"tokens.token\"\n\
        [graph]\naddress = \"{address}/v1.0\"\n"
@@ -393,19 +394,19 @@ async fn the_graph_road_reads_with_the_page_token_where_outlook_does_not_stand()
 }
 
 #[tokio::test]
-async fn a_machine_shared_with_other_accounts_is_refused_before_any_road() {
+async fn an_account_that_chose_no_node_and_owns_no_machine_is_refused_before_any_road() {
   let (upstreams, root) =
-    stand_in("shared", Outlook::Answers(json!({ "standing": true })), Tokens::Hands).await;
+    stand_in("unchosen", Outlook::Answers(json!({ "standing": true })), Tokens::Hands).await;
 
   let why = refusal_text(&answer(&call(&root, "actor-u61", json!({})), morning()).await);
 
-  assert!(why.contains("the account 61's node u4 is shared"), "{why}");
+  assert!(why.contains("the account 61 has no machine of its own"), "{why}");
   let upstreams = upstreams.lock().expect("the stand-in's record opens");
   assert!(upstreams.runs.is_empty() && upstreams.page_tokens.is_empty(), "no road is tried");
 }
 
 #[tokio::test]
-async fn the_owner_is_read_on_his_node_under_the_account_it_knows_him_by() {
+async fn the_owner_reads_on_the_co_owned_node_he_chose_under_his_own_account() {
   let (upstreams, root) = stand_in(
     "owner",
     Outlook::Answers(json!({ "standing": false, "reason": "no Outlook is running" })),
@@ -420,10 +421,10 @@ async fn the_owner_is_read_on_his_node_under_the_account_it_knows_him_by() {
   let (node, body, _) = &upstreams.runs[0];
   assert_eq!(
     (node.as_str(), &body["account"]),
-    ("u4", &json!("9")),
-    "the run names the account his node knows"
+    ("u4", &json!("4")),
+    "his default record stands before his own machine, and the run names his own account"
   );
-  assert_eq!(upstreams.page_tokens[0].0["account"], json!(9), "the page token names the same account");
+  assert_eq!(upstreams.page_tokens[0].0["account"], json!(4), "the page token names the same account");
 }
 
 #[tokio::test]
