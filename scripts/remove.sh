@@ -13,6 +13,7 @@ DATA_FOLDER="mail"
 CHECKOUT="~/repos/ahas/bmo/services/mail"
 TOOL="sent-mail"
 HOLDER="mail"
+EXTENSION="bmo-extension.toml"
 CHECKOUTS="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/testbed/checkouts.toml"
 
 DRY=1
@@ -89,6 +90,13 @@ fi
 BRAIN="$HOME/.local/share/bmo-brain/deploy/bin/bmo-brain"
 if [ -n "$HOLDER" ] && [ -x "$BRAIN" ]; then
   step "brain holder" "'$BRAIN' holder withdraw $HOLDER"
+fi
+
+# The service's built-in extension withdrawn from the store, its two app settings with it; a machine with
+# no tool host, or a checkout already gone, passes.
+POCKET="$HOME/.local/share/bmo-pocket/deploy/bin/bmo-pocket"
+if [ -n "$EXTENSION" ] && [ -x "$POCKET" ] && [ -f "$CHECKOUT/$EXTENSION" ]; then
+  step "built-in extension" "'$POCKET' extension withdraw '$CHECKOUT/$EXTENSION'"
 fi
 
 # 4. The tree. Releases and the deploy link stand under the deploy root and nothing else;

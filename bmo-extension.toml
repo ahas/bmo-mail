@@ -1,0 +1,18 @@
+# What Mail is in the store: a built-in extension this service declares of itself at every deployment
+# (bmo-pocket's docs/catalogue.md, 「Built-in extensions」). A person switches it off rather than uninstalling
+# it, and its contributions name what it contributes rather than files, since nothing of a built-in travels
+# in a bundle.
+
+name = "mail"
+display_name = "Mail"
+publisher = "bmo"
+description = "Reads, writes and watches the accounts a person keeps, behind one API, and tells their day."
+icon_name = "i-material-symbols-mail-outline"
+categories = ["app"]
+repository = "https://github.com/ahas/bmo-mail"
+
+[contributes]
+apps = ["mail"]
+tools = ["sent-mail"]
+skills = ["bmo-mail"]
+memory_packs = ["mail.when"]

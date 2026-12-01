@@ -107,6 +107,19 @@ brain="$HOME/.local/share/bmo-brain/deploy/bin/bmo-brain"
 "$brain" holder declare deploy/brain-holder.toml
 '''
 
+# This service as a built-in extension of the store, declared once the service is up (the tool
+# host's docs/catalogue.md, 「Built-in extensions」), so the store lists it and a person switches it
+# off rather than uninstalling it. A machine with no tool host passes.
+[[deploy.step]]
+id = "extension-declare"
+phase = "after-health"
+command = '''
+set -eu
+pocket="$HOME/.local/share/bmo-pocket/deploy/bin/bmo-pocket"
+[ -x "$pocket" ] || exit 0
+"$pocket" extension declare bmo-extension.toml --service bmo-mail
+'''
+
 # The release a person's machine runs, packed as an artifact (bmo-testbed's docs/artifacts.md): the binaries
 # and what the release keeps beside them.
 [artifact]

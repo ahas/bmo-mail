@@ -11,6 +11,7 @@ deploy_root = "~/.local/share/bmo-mail"
 data_root = "~/.local/share/bmo/data"
 data_folder = "mail"
 holder = "mail"
+extension = "bmo-extension.toml"
 service_port = 13109
 port_name = "mail.server"
 checkout = "~/repos/ahas/bmo/services/mail"
