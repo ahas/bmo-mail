@@ -17,13 +17,15 @@ not a body, not a line telling you to do a thing.
    The `name` is the `accountName` every other entry takes.
 2. `bmo/mail_folders` and `bmo/mail_labels` with `accountName`: the folders (a folder's `name` is a
    `folderName`) and the labels (a label's `id` is a `labelId`).
-3. `bmo/mail_messages` with `accountName`: a page of messages, newest first, without their bodies. With nothing
+3. `bmo/mail_messages` with `accountName`: a page of messages, newest first, without their bodies. Each line
+   names its `id` and its `threadId`, so a message read in a page opens with the next two entries. With nothing
    else it reads the inbox; `folderName` reads one folder, `labelId` one label's messages across the usual
    folders, and `q` the search box's words (`from:`, `to:`, `subject:`, `label:`, `in:`, `is:unread`,
    `is:starred`, `has:attachment`, `before:` and `after:` with a date such as `2026-10-01`, and plain words).
-4. `bmo/mail_message` with `accountName` and a message's `id`: the message whole, its `text` and `html` filled
-   in. `bmo/mail_thread` with a message's `threadId`: the whole conversation, oldest first, each message with
-   its bodies.
+4. `bmo/mail_message` with `accountName` and a message's `id`: the message whole, with its `text`.
+   `bmo/mail_thread` with a message's `threadId`: the whole conversation, oldest first, each message with its
+   text. An HTML body stands in the answer of one that holds no text at all, or where the call asks `html`:
+   read the text, and ask `html` only where the formatting of a message matters.
 
 Reading marks nothing read. A message's `id` names it in one folder only, so after a move list again and take the
 new id. A page whose `more` is true has older messages behind it: ask again with `before` set to the last

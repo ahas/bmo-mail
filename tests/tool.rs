@@ -38,6 +38,11 @@ const NO_MAIL: &str = "u62";
 /// `at` of every message these stand-ins answer.
 const MORNING: i64 = 1_795_134_600_000;
 
+/// The bodies a message read whole holds here: a text, a text and its HTML together, and HTML alone.
+const TEXT: &str = "the plan for the week";
+const HTML: &str = "<p>the plan for the week</p>";
+const ONLY_HTML: &str = "<p>the plan, holding no text</p>";
+
 /// What the receiver answers as `personalTurn`, where it answers it at all.
 #[derive(Clone, Copy)]
 enum Turn {
@@ -156,11 +161,16 @@ async fn mailboxes(State(asked): State<Shared>, request: Request) -> Response {
     json!({ "items": [message(&named, "m1", true)], "more": true })
   } else if path.contains("/threads/") {
     json!({ "id": "t1", "accountName": named, "subject": "Weekly plan", "messages": [
-      message(&named, "m1", false),
-      message(&named, "m2", false),
+      holding(&named, "m1", Some(TEXT), Some(HTML)),
+      holding(&named, "m2", None, Some(ONLY_HTML)),
     ] })
-  } else if path.contains("/messages/") {
-    json!(message(&named, "m1", false))
+  } else if let Some(id) = path.split("/messages/").nth(1) {
+    // A message read whole, holding the bodies its id says it holds.
+    json!(match id {
+      "both" => holding(&named, id, Some(TEXT), Some(HTML)),
+      "html" => holding(&named, id, None, Some(HTML)),
+      _ => holding(&named, id, Some(TEXT), None),
+    })
   } else {
     json!({ "items": [account(&named)], "more": false })
   };
@@ -199,15 +209,20 @@ fn label() -> Value {
   json!({ "id": "L1", "name": "Work", "colour": "#ff0000", "position": 1 })
 }
 
-/// A message of that account: a page holds no body, a message read alone holds one.
+/// A message of that account: a page holds no body, a message read alone holds its text.
 fn message(named: &str, id: &str, page: bool) -> Value {
+  holding(named, id, (!page).then_some(TEXT), None)
+}
+
+/// A message of that account holding exactly these bodies.
+fn holding(named: &str, id: &str, text: Option<&str>, html: Option<&str>) -> Value {
   json!({
     "id": id, "accountName": named, "threadId": "t1", "folderName": "INBOX",
     "internetMessageId": null, "inReplyTo": null, "references": [],
     "subject": "Weekly plan", "from": { "name": "Lead", "address": "lead@example.com" },
     "to": [{ "name": null, "address": format!("{named}@example.com") }], "cc": [], "bcc": [], "replyTo": [],
     "at": MORNING, "flags": ["\\Seen"], "labelIds": ["L1"], "receiptTo": null, "snippet": "the plan",
-    "text": if page { Value::Null } else { json!("the plan for the week") }, "html": Value::Null,
+    "text": text, "html": html,
     "parts": [{ "partId": "1", "kind": "text", "mediaType": "text/plain", "charset": "utf-8",
                 "encoding": "quoted-printable", "fileName": "notes.txt", "size": 32, "contentId": null }],
   })
@@ -513,6 +528,10 @@ async fn the_lists_are_read_as_a_person_reads_them() {
     )),
     "{messages}"
   );
+  assert!(
+    messages.contains("id: m1  thread: t1"),
+    "a page's line names the ids that open what it lists: {messages}"
+  );
   assert!(messages.contains(&format!("ask again with before set to {MORNING}.")), "{messages}");
   assert!(!messages.contains("the plan for the week"), "a page holds no body: {messages}");
 
@@ -541,8 +560,8 @@ async fn one_message_and_one_conversation_hold_their_bodies() {
   assert!(message.contains(&format!("to: box-{FIRST}@example.com")), "{message}");
   assert!(message.contains("labels: L1"), "{message}");
   assert!(message.contains("parts: 1 text notes.txt (32 bytes)"), "{message}");
-  assert!(message.ends_with("the plan for the week"), "{message}");
-  assert_eq!(result["structuredContent"]["text"], json!("the plan for the week"));
+  assert!(message.ends_with(TEXT), "{message}");
+  assert_eq!(result["structuredContent"]["text"], json!(TEXT));
   assert_eq!(result["structuredContent"]["id"], json!("m1"));
 
   let thread = lines(
@@ -555,6 +574,77 @@ async fn one_message_and_one_conversation_hold_their_bodies() {
 
   assert!(thread.starts_with("2 messages of \"Weekly plan\", oldest first."), "{thread}");
   assert_eq!(thread.matches("subject: Weekly plan").count(), 2, "one block a message: {thread}");
+}
+
+#[tokio::test]
+async fn an_html_body_stands_in_the_answer_where_the_call_asked_or_no_text_does() {
+  let (_, root) = stand_ins("html", Turn::Own).await;
+
+  // A message holding both bodies, asked with nothing said of HTML: the text stands, the HTML does not.
+  let unasked = message_held(&root, "both", None).await;
+
+  assert_eq!(unasked["structuredContent"]["text"], json!(TEXT));
+  assert_eq!(unasked["structuredContent"]["html"], Value::Null, "the HTML is left out: {unasked}");
+  assert!(lines(&unasked).ends_with(TEXT), "the reading holds the text alone: {}", lines(&unasked));
+
+  // The same message, the argument given as false: the same answer.
+  let denied = message_held(&root, "both", Some(false)).await;
+
+  assert_eq!(denied["structuredContent"]["html"], Value::Null);
+
+  // The same message, asked for HTML: the route's object stands as it is.
+  let asked = message_held(&root, "both", Some(true)).await;
+
+  assert_eq!(asked["structuredContent"]["text"], json!(TEXT));
+  assert_eq!(asked["structuredContent"]["html"], json!(HTML));
+
+  // A message whose only body is HTML keeps it, asked or not.
+  let only = message_held(&root, "html", None).await;
+
+  assert_eq!(only["structuredContent"]["text"], Value::Null);
+  assert_eq!(only["structuredContent"]["html"], json!(HTML), "no text, so the HTML stands: {only}");
+  assert!(lines(&only).contains("the body is HTML:"), "{}", lines(&only));
+  assert_eq!(message_held(&root, "html", Some(true)).await["structuredContent"]["html"], json!(HTML));
+
+  // One conversation, held to the same rule message by message.
+  let unasked = thread_held(&root, None).await;
+
+  let with_text = &unasked["structuredContent"]["messages"][0];
+  let with_html_only = &unasked["structuredContent"]["messages"][1];
+
+  assert_eq!(with_text["html"], Value::Null, "the message holding a text: {with_text}");
+  assert_eq!(
+    with_html_only["html"],
+    json!(ONLY_HTML),
+    "the message holds HTML alone: {with_html_only}"
+  );
+
+  let asked = thread_held(&root, Some(true)).await;
+
+  assert_eq!(asked["structuredContent"]["messages"][0]["html"], json!(HTML));
+  assert_eq!(asked["structuredContent"]["messages"][1]["html"], json!(ONLY_HTML));
+}
+
+/// One message of the stand-in service, read as the call says of its HTML body.
+async fn message_held(root: &Path, id: &str, html: Option<bool>) -> Value {
+  let mut arguments = json!({ "accountName": "box", "messageId": id });
+
+  if let Some(html) = html {
+    arguments["html"] = json!(html);
+  }
+
+  answer(&call(root, "mail_message", "u60", arguments), morning()).await
+}
+
+/// One conversation of the stand-in service, read as the call says of its HTML body.
+async fn thread_held(root: &Path, html: Option<bool>) -> Value {
+  let mut arguments = json!({ "accountName": "box", "threadId": "t1" });
+
+  if let Some(html) = html {
+    arguments["html"] = json!(html);
+  }
+
+  answer(&call(root, "mail_thread", "u60", arguments), morning()).await
 }
 
 #[tokio::test]

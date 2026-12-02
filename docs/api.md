@@ -613,8 +613,8 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
 | `bmo/mail_folders` | `GET /accounts/{accountName}/folders` | a page of an account's folders, with their counts |
 | `bmo/mail_labels` | `GET /accounts/{accountName}/labels` | a page of an account's labels, in their order |
 | `bmo/mail_messages` | `GET /accounts/{accountName}/messages` | a page of messages, newest first and without their bodies, read from `folderName`, from `labelId`, or from the search `q` |
-| `bmo/mail_message` | `GET /accounts/{accountName}/messages/{messageId}` | one message, with its bodies and its parts |
-| `bmo/mail_thread` | `GET /accounts/{accountName}/threads/{threadId}` | one conversation, oldest first, every message with its bodies |
+| `bmo/mail_message` | `GET /accounts/{accountName}/messages/{messageId}` | one message, with its parts, its text and its HTML body where the message holds no text or the call asks `html` |
+| `bmo/mail_thread` | `GET /accounts/{accountName}/threads/{threadId}` | one conversation, oldest first, every message with its text and its HTML body where it holds no text or the call asks `html` |
 | `bmo/mail_sent` | none: the person's own machine | the subject, recipients and sending time of each message sent on `day`, on the Outlook road else the Graph road |
 
 - **Every entry acts for one person:** the person whose own words the turn the call answers holds.
@@ -652,10 +652,16 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
   settings' `receiver`. A call whose record names no data root, or whose settings do not read, is refused
   saying so.
 - **The answer** is the route's own object, field for field, as structured content, beside lines a person reads
-  of the same thing: one line an account, a folder or a label, one a message, and a message read whole with its
-  heads, its parts and its body. A page leaves the bodies out, and a body longer than the reading's own bound is
-  cut in the lines and stands whole in the object beside them. The lines are no second source: everything in
-  them stands in the object.
+  of the same thing: one line an account, a folder or a label, one a message named by its `id` and its
+  `threadId`, and a message read whole with its heads, its parts and its body. A page leaves the bodies out, and
+  a body longer than the reading's own bound is cut in the lines and stands whole in the object beside them. The
+  lines are no second source: everything in them stands in the object, and the ids each line names open what a
+  page listed to a caller that reads the lines alone.
+- **What `bmo use` prints of an answer is the structured object alone,** so a body the object holds reaches the
+  conversation whole.
+  Where a message holds a text, `mail_message` and `mail_thread` answer its `html` null unless the call asks
+  `html`; a message whose only body is HTML keeps it whatever the call says. The entry leaves the HTML out
+  alone: the service's routes answer both bodies to every caller unchanged.
 - **A refusal is a tool result marked an error,** its English sentence saying why: the session names no holder;
   the holder has no account of its own to act as, or stands under an organisation unit, or is no supervisor the
   receiver knows; the turn is not one person's own, or the receiver said nothing of it; the receiver, or agency,

@@ -102,6 +102,11 @@ struct MessageAsk {
   /// The message's id, as `mail_messages` gives it. An id names a message in one folder only: a move gives a
   /// new one.
   message_id: String,
+  /// Whether the answer keeps the message's HTML body beside its text. Left out or false, a message holding a
+  /// text is answered with `html` null, and one holding HTML alone keeps it; ask where the formatting of the
+  /// message matters.
+  #[serde(default)]
+  html: bool,
 }
 
 /// `mail_thread`: one conversation, with every message's bodies.
@@ -116,6 +121,11 @@ struct ThreadAsk {
   /// The folder the conversation was opened from, read beside the inbox and the sent folders.
   #[serde(default)]
   folder_name: Option<String>,
+  /// Whether every message of the answer keeps its HTML body beside its text. Left out or false, a message
+  /// holding a text is answered with `html` null, and one holding HTML alone keeps it; ask where the formatting
+  /// of a message matters.
+  #[serde(default)]
+  html: bool,
 }
 
 /// `mail_accounts`: `GET /accounts`, the person's own accounts.
@@ -261,7 +271,8 @@ impl Entry for ReadMessage {
   async fn answer(&self, call: Calling) -> Result<Answer, String> {
     let ask: MessageAsk = call.ask()?;
     let zone = call.zone();
-    let message = call.mail().message(&ask.account_name, &ask.message_id).await.map_err(refused)?;
+    let mut message = call.mail().message(&ask.account_name, &ask.message_id).await.map_err(refused)?;
+    keep_html(&mut message, ask.html);
 
     Ok(Answer::reading(whole(&message, zone), written(&message)?))
   }
@@ -283,7 +294,9 @@ impl Entry for ReadThread {
       folder_name: ask.folder_name,
     };
     let zone = call.zone();
-    let thread = call.mail().thread(&ask.account_name, &ask.thread_id, &query).await.map_err(refused)?;
+    let mut thread =
+      call.mail().thread(&ask.account_name, &ask.thread_id, &query).await.map_err(refused)?;
+    thread.messages.iter_mut().for_each(|message| keep_html(message, ask.html));
     let head = format!("{} messages of \"{}\", oldest first.", thread.messages.len(), thread.subject);
     let lines = std::iter::once(head).chain(
       thread
@@ -352,8 +365,16 @@ fn paged<T>(lines: Vec<String>, page: &Page<T>, step: impl Fn(&T) -> String) -> 
   }
 }
 
-/// One message as a page's line: when it reached its folder, who sent it, its subject, what it carries. The
-/// body stands in the answer of `mail_message` alone.
+/// A message's HTML body stands in the answer where the call asked for it, or where HTML is the only body the
+/// message holds. The service's route is answered unchanged: the entry leaves the HTML out of what it answers.
+fn keep_html(message: &mut Message, asked: bool) {
+  if !asked && message.text.is_some() {
+    message.html = None;
+  }
+}
+
+/// One message as a page's line: when it reached its folder, who sent it, its subject, what it carries, and the
+/// two ids that open it. The body stands in the answer of `mail_message` alone.
 fn heading(message: &Message, zone: Tz) -> String {
   let marks = [
     (!message.flags.iter().any(|flag| flag == "\\Seen")).then_some("unread"),
@@ -369,12 +390,14 @@ fn heading(message: &Message, zone: Tz) -> String {
   .join(", ");
 
   let line = format!(
-    "{}  {}/{}  {}  from {}",
+    "{}  {}/{}  {}  from {}  id: {}  thread: {}",
     at(message.at, zone),
     message.account_name,
     message.folder_name,
     message.subject,
-    message.from.as_ref().map(mailbox).unwrap_or_default()
+    message.from.as_ref().map(mailbox).unwrap_or_default(),
+    message.id,
+    message.thread_id
   );
 
   if marks.is_empty() { line } else { format!("{line}  [{marks}]") }

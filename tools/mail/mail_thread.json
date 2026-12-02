@@ -19,6 +19,11 @@
         "null"
       ],
       "default": null
+    },
+    "html": {
+      "description": "Whether every message of the answer keeps its HTML body beside its text. Left out or false, a message\nholding a text is answered with `html` null, and one holding HTML alone keeps it; ask where the formatting\nof a message matters.",
+      "type": "boolean",
+      "default": false
     }
   },
   "additionalProperties": false,
