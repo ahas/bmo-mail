@@ -64,7 +64,10 @@ Notes:
 - A change of `attachments` names the attachments to keep, each by its `partId`; the others come off the draft.
   Left out, every attachment stays. A file is put on by `mail_draft_attach`, never here.
 - `mail_draft_attach` reads `path` on the machine this call runs on, where the session's own files stand: a file
-  on the person's own PC is out of reach from here. Its bytes go into the draft and stand in no answer.
+  on the person's own PC is out of reach from here. Its bytes go into the draft and stand in no answer. It is
+  the tool's one entry that touches this machine, and it reads it for the deployment's own administrator account
+  alone: for every other person the call is refused before the path is looked at, since a file here is one of
+  the machine and not of the person. Write the draft without the file and say so.
 - **A send waits.** Left with no `sendAt` it goes when the account's undo span has run, and `mail_send_cancel`
   takes it back until then. A `sendAt` already past is refused here, since that is the one argument the service
   reads as going at once; a moment still to come is taken where it falls within the span. Once a send has gone it
@@ -102,6 +105,7 @@ An answer with `isError: true` is a refusal and its text says why.
 | `<holder> has no account of its own to act as: ...` | That supervisor stands for no person's account. Say so; do not retry. |
 | `The arguments are not the tool's: ...` | Pass only what the entry names, and name what it requires. |
 | `the change names nothing to change: ...` | (`mail_draft_update`) Name at least one field of the draft. |
+| `files are not attached from this machine for this account yet, and the draft can be written without one` | (`mail_draft_attach`) This person's account may not have a file of this machine read. Say so and send the draft without the file; never look for the file another way. |
 | `the path <path> must name a file from its root ...` | (`mail_draft_attach`) Give the whole path, from `/` or a drive. |
 | `there is no file to attach at <path>: ...` | (`mail_draft_attach`) Nothing stands there. Write the file where the session's own files stand and call again. |
 | `<path> is not a file that can be attached` | (`mail_draft_attach`) Name one file, not a folder. |

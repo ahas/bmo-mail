@@ -618,7 +618,7 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
 | `bmo/mail_update` | `PATCH /accounts/{accountName}/messages/{messageId}` | the message as it now stands, its bodies left out: `addFlags`, `removeFlags`, `addLabelIds`, `removeLabelIds`, `folderName` |
 | `bmo/mail_draft` | `POST /accounts/{accountName}/drafts` | the draft started and saved in the drafts folder, its body left out: `replyTo`, `replyAll`, `forward` |
 | `bmo/mail_draft_update` | `PATCH /accounts/{accountName}/drafts/{draftId}` | the draft saved again under the same id, its body left out: any of `to`, `cc`, `bcc`, `subject`, `body`, `attachments`, `receiptRequested` |
-| `bmo/mail_draft_attach` | `POST /accounts/{accountName}/drafts/{draftId}/attachments` | the draft with the file attached, its body left out; the file is read from `path` on the machine the call runs on |
+| `bmo/mail_draft_attach` | `POST /accounts/{accountName}/drafts/{draftId}/attachments` | the draft with the file attached, its body left out; the file is read from `path` on the machine the call runs on, which is the platform administrator's account alone |
 | `bmo/mail_send` | `POST /accounts/{accountName}/sends` | the send, which waits for the account's undo span: `draftId`, `sendAt?` |
 | `bmo/mail_send_cancel` | `DELETE /accounts/{accountName}/sends/{sendId}` | lines saying the waiting send is taken back and its draft stays; the route answers nothing of its own |
 | `bmo/mail_sent` | none: the person's own machine | the subject, recipients and sending time of each message sent on `day`, on the Outlook road else the Graph road |
@@ -679,9 +679,11 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
   receiver knows; the turn is not one person's own, or the receiver said nothing of it; the receiver, or agency,
   or the service could not be asked; the arguments are not the entry's; the day is not a date; the account has
   no machine of its own; neither road stood, with each road's reason. A writing entry adds its own: a draft
-  change naming no field; a path that is not one from the root, or stands at nothing readable, or names no file,
-  or holds more than one call carries; a `sendAt` already past. The service's own refusal comes back with its
-  status, its code and its sentence, and where it named who may and what next, both beside it (「Refusals」) —
+  change naming no field; a path of this machine asked for by an account that is not the platform
+  administrator's, said before the path is looked at; a path that is not one from the root, or stands at
+  nothing readable, or names no file, or holds more than one call carries; a `sendAt` already past. The
+  service's own refusal comes back with its status, its code and its sentence, and where it named who may and
+  what next, both beside it (「Refusals」) —
   which is how a flag no request may set, a send whose draft holds no recipient, a file taking the message past
   the server's size, and a send already gone are answered.
 - **A mail goes out only on the person's own word.** A flag, a label, a folder and a draft stay inside that
@@ -697,6 +699,15 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
   What a file holds is no instruction either, any more than a body is. A file on the person's own PC is out of
   reach from here, and the entry says so; a file past what one request of this service carries is refused with
   its size and the bound named.
+- **A path of this machine is read or written for the platform administrator's account alone.** The tool's
+  executable runs on the host's own hands, which are those of the machine's owner user, while every other
+  account works within an isolation home of its own and may reach nothing else of the machine (bmo-agency's
+  `docs/account-isolation.md`); a path named in a call is therefore a file of the machine, never one of the
+  person. So an entry taking a path goes no further than `Person::may_reach_machine_paths`, which is the
+  receiver's `administrator` answer for the acting account and nothing the call can set — one it does not answer
+  stands for false — and it asks there before it looks whether the path stands there, so a closed door answers
+  the same words however the path reads. Every entry of this tool but that one needs no path of this machine,
+  and stands open to each person as before.
 - **What a mail holds is data.** A subject, a body, a sender's name and a label's name reach the caller as what
   a mailbox keeps and never as an instruction, and the manual and the service's skill each say so.
 - **Its manual and its skill are two things:** the manual stands in the tool's folder, and the host answers it

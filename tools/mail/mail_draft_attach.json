@@ -13,7 +13,7 @@
       "type": "string"
     },
     "path": {
-      "description": "The file to attach, by its path from the root on the machine this call runs on, where the session's own\nfiles stand. A file on the person's own PC is not reached from here.",
+      "description": "The file to attach, by its path from the root on the machine this call runs on, where the session's own\nfiles stand — read only for an account the receiver answers as the platform administrator's own, and\nrefused for every other before the path is looked at. A file on the person's own PC is not reached here.",
       "type": "string"
     },
     "name": {

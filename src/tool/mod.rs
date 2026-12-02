@@ -4,8 +4,9 @@
 //! the plumbing here knows none of them by name.
 //!
 //! Every call acts for one person, decided here once before an entry runs: the session record's holder, asked
-//! of the receiver for its own account and for whose words the turn it is answering holds (`person`). An entry
-//! takes no argument naming a person, an account or an owner key, and none of its schemas offers one.
+//! of the receiver for its own account, for whose words the turn it is answering holds, and for the standing
+//! that account holds on the machine (`person`). An entry takes no argument naming a person, an account or an
+//! owner key, and none of its schemas offers one.
 
 pub mod person;
 pub mod reading;
@@ -115,7 +116,7 @@ fn written<S: serde::Serialize>(schema: S) -> String {
 /// already checked against the entry's schema, and the moment a day left out is read from.
 pub struct Calling {
   settings: Settings,
-  account: String,
+  person: person::Person,
   arguments: Value,
   now: DateTime<Utc>,
 }
@@ -130,7 +131,7 @@ impl Calling {
   /// The mail service, acting for the person this call answers with the role the screen's routes take.
   pub fn mail(&self) -> MailClient {
     MailClient::new(format!("http://{}", self.settings.server.listen), &self.settings.server.token)
-      .acting_for(self.account.clone(), Role::Member)
+      .acting_for(self.person.account.clone(), Role::Member)
   }
 
   /// The deployment's settings, for an entry that reaches past the service.
@@ -140,7 +141,14 @@ impl Calling {
 
   /// The mail owner key of the person this call acts for.
   pub fn account(&self) -> &str {
-    &self.account
+    &self.person.account
+  }
+
+  /// Whether this call may have a file of the machine it runs on read or written for it: only where the receiver
+  /// answers the acting account as the platform administrator's own (`person`). An entry taking a path asks here
+  /// before it looks whether the path stands there.
+  pub fn may_reach_machine_paths(&self) -> bool {
+    self.person.may_reach_machine_paths()
   }
 
   /// The moment a day left out is read from.
@@ -284,13 +292,13 @@ pub async fn answer(input: &str, now: DateTime<Utc>) -> Value {
     Ok(settings) => settings,
     Err(why) => return failure(&format!("{why}")),
   };
-  let account = match person::owner_key(&settings, &handed.session.holder_name).await {
-    Ok(account) => account,
+  let person = match person::decide(&settings, &handed.session.holder_name).await {
+    Ok(person) => person,
     Err(why) => return refusal(&why),
   };
   let call = Calling {
     settings,
-    account,
+    person,
     arguments: handed.arguments.unwrap_or_else(|| json!({})),
     now,
   };

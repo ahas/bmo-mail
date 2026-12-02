@@ -5,9 +5,10 @@
 //! body, which the reading entries give.
 //!
 //! Two of them reach further than the mailbox. A file is attached from a path on the machine this call runs on,
-//! where the session's own files stand, read whole and never held in the answer. A send leaves the machine for
-//! its recipients, so it goes only on that person's own word and always waits for the account's undo span, which
-//! `mail_send_cancel` takes back within.
+//! where the session's own files stand, read whole and never held in the answer — and only for an account the
+//! receiver answers as the platform administrator's own, since this process reads as the machine's owner user
+//! (`person`). A send leaves the machine for its recipients, so it goes only on that person's own word and
+//! always waits for the account's undo span, which `mail_send_cancel` takes back within.
 
 use std::path::Path;
 
@@ -173,7 +174,8 @@ struct AttachAsk {
   /// The draft's id, as `mail_draft` gives it.
   draft_id: String,
   /// The file to attach, by its path from the root on the machine this call runs on, where the session's own
-  /// files stand. A file on the person's own PC is not reached from here.
+  /// files stand — read only for an account the receiver answers as the platform administrator's own, and
+  /// refused for every other before the path is looked at. A file on the person's own PC is not reached here.
   path: String,
   /// The name to show the file under; its own name where this is left out.
   #[serde(default)]
@@ -321,6 +323,12 @@ impl Entry for ChangeDraft {
   }
 }
 
+/// What a call whose person may not have a file of this machine read is answered, before its path is looked at:
+/// the tool host reads and writes as the machine's owner user, so a path here names a file of the machine and
+/// not one of the person's (`person`, 「The hosted tool」 in `docs/api.md`).
+const MACHINE_PATHS: &str =
+  "files are not attached from this machine for this account yet, and the draft can be written without one";
+
 /// `mail_draft_attach`: `POST /accounts/{accountName}/drafts/{draftId}/attachments`, a file of this machine
 /// attached to the draft.
 struct AttachFile;
@@ -334,6 +342,12 @@ impl Entry for AttachFile {
 
   async fn answer(&self, call: Calling) -> Result<Answer, String> {
     let ask: AttachAsk = call.ask()?;
+
+    // Asked before the path is looked at, so a closed door answers the same words however the path reads.
+    if !call.may_reach_machine_paths() {
+      return Err(MACHINE_PATHS.to_owned());
+    }
+
     let file = Path::new(&ask.path);
     let bytes = read_file(file).await?;
     let new = NewAttachment {

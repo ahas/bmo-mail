@@ -44,7 +44,8 @@ message's `at`. The small lists page by `position`: ask again with `after` set t
    `subject`, `body` as HTML, `attachments` naming the `partId`s to keep, `receiptRequested`.
    `bmo/mail_draft_attach` puts a file on it from a `path` on the machine this call runs on, where the session's
    own files stand: the bytes go into the draft and never into an answer, and a file on the person's own PC is
-   out of reach.
+   out of reach. That entry reads this machine for the deployment's own administrator account alone: for any
+   other person it refuses before the path is looked at, and the draft goes without the file.
 4. `bmo/mail_send` sends a draft. It never goes at once: the send waits for the account's undo span, which
    `bmo/mail_send_cancel` takes back until it goes, and a `sendAt` already past is refused. Once it has gone it
    cannot be taken back.

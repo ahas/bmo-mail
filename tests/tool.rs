@@ -1,10 +1,12 @@
 //! The hosted tool's reading entries (`docs/api.md`, 「The hosted tool」), called as the tool host calls it.
 //!
 //! Whose account a call acts for is the standing rule under every one of them: the session record's holder,
-//! asked of the receiver for its own account and for whose words the turn it is answering holds. These tests
-//! hold every entry to that one road, and to refusing before anything of a mailbox is touched where the turn is
+//! asked of the receiver for its own account, for whose words the turn it is answering holds, and for whether
+//! that account is the platform administrator's own. These tests hold every entry
+//! to that one road, and to refusing before anything of a mailbox is touched where the turn is
 //! not that person's own, where the receiver says nothing of the turn, and where the holder stands for no
-//! account. Two people stand in a scratch store behind the service's own routes, so an entry is seen to answer
+//! account; the one entry reading a path of this machine is held to answering for the administrator's account
+//! alone. Two people stand in a scratch store behind the service's own routes, so an entry is seen to answer
 //! its own person alone and to name nothing of the other's, and a third holds no mail account at all. No mail
 //! is sent and no mail server of anyone's is reached.
 //!
@@ -59,6 +61,18 @@ const ONLY_HTML: &str = "<p>the plan, holding no text</p>";
 const ATTACHED: &str = "attached.txt";
 const ATTACHED_BYTES: &[u8] = b"the file attached to the draft";
 
+/// What the receiver answers as `administrator` for the account a call acts for: whether that account is the
+/// platform administrator's own, which is the one standing a path of this machine is read or written under.
+#[derive(Clone, Copy)]
+enum Paths {
+  /// The acting account is the platform administrator's own, so a path of this machine stands open to it.
+  Open,
+  /// An ordinary person's account, working within a home of its own: no path of this machine.
+  Closed,
+  /// The receiver answers no `administrator` field at all, which stands for false.
+  Unstated,
+}
+
 /// What the receiver answers as `personalTurn`, where it answers it at all.
 #[derive(Clone, Copy)]
 enum Turn {
@@ -110,7 +124,7 @@ fn refused(status: StatusCode, code: &str) -> Response {
 /// supervisor is answering. Of the three people only the record's holder can name, and the supervisors standing
 /// for none are refused as the receiver refuses them.
 async fn acting_account(
-  State((asked, turn)): State<(Shared, Turn)>,
+  State((asked, turn, paths)): State<(Shared, Turn, Paths)>,
   headers: HeaderMap,
   Query(query): Query<Vec<(String, String)>>,
 ) -> Response {
@@ -137,8 +151,13 @@ async fn acting_account(
     "unit-12" => return refused(StatusCode::CONFLICT, "units-supervisor"),
     _ => return refused(StatusCode::NOT_FOUND, "unknown-supervisor"),
   };
-  let mut answer = json!({ "supervisor": supervisor, "account": account, "administrator": false });
+  let mut answer = json!({ "supervisor": supervisor, "account": account });
 
+  match paths {
+    Paths::Open => answer["administrator"] = json!(true),
+    Paths::Closed => answer["administrator"] = json!(false),
+    Paths::Unstated => {}
+  }
   match turn {
     Turn::Own => answer["personalTurn"] = json!(true),
     Turn::Mixed => answer["personalTurn"] = json!(false),
@@ -460,8 +479,10 @@ async fn served(router: Router) -> String {
   address
 }
 
-fn receiver_of(asked: Shared, turn: Turn) -> Router {
-  Router::new().route("/acting-account", get(acting_account)).with_state((asked, turn))
+fn receiver_of(asked: Shared, turn: Turn, paths: Paths) -> Router {
+  Router::new()
+    .route("/acting-account", get(acting_account))
+    .with_state((asked, turn, paths))
 }
 
 fn mail_of(asked: Shared) -> Router {
@@ -469,13 +490,20 @@ fn mail_of(asked: Shared) -> Router {
 }
 
 /// The two stand-ins on ports of their own, beside a data root whose settings name both: the receiver answering
-/// as `turn` says of the turn, and a mail service answering what each owner holds.
-async fn stand_ins(name: &str, turn: Turn) -> (Shared, PathBuf) {
+/// as `turn` says of the turn and as `paths` of what a path of this machine is open to, and a mail service
+/// answering what each owner holds.
+async fn stand_ins_as(name: &str, turn: Turn, paths: Paths) -> (Shared, PathBuf) {
   let asked = Arc::new(Mutex::new(Asked::default()));
-  let receiver = served(receiver_of(Arc::clone(&asked), turn)).await;
+  let receiver = served(receiver_of(Arc::clone(&asked), turn, paths)).await;
   let mail = served(mail_of(Arc::clone(&asked))).await;
 
   (asked, data_root(name, &receiver, &mail))
+}
+
+/// The same, with the acting account an ordinary person's: every case but one that reads or writes a path of
+/// this machine, which the platform administrator's account alone may do.
+async fn stand_ins(name: &str, turn: Turn) -> (Shared, PathBuf) {
+  stand_ins_as(name, turn, Paths::Closed).await
 }
 
 /// A data root whose `env/mail.toml` names the mail service's address and the receiver's, as the deployment's
@@ -597,7 +625,8 @@ fn sorted(names: impl IntoIterator<Item = impl Into<String>>) -> Vec<String> {
 
 #[tokio::test]
 async fn every_entry_asks_the_receiver_first_and_the_service_as_that_person_alone() {
-  let (asked, root) = stand_ins("road", Turn::Own).await;
+  // The administrator's standing, so the one entry reading a file of this machine is seen to read it.
+  let (asked, root) = stand_ins_as("road", Turn::Own, Paths::Open).await;
   let calls = service_calls(&root);
 
   assert_eq!(
@@ -742,12 +771,13 @@ async fn the_two_people_of_one_turn_are_answered_apart() {
 }
 
 #[tokio::test]
-async fn an_argument_naming_an_owner_is_refused_and_reaches_nothing() {
+async fn an_argument_naming_an_owner_or_a_standing_is_refused_and_reaches_nothing() {
   let (asked, root) = stand_ins("stray", Turn::Own).await;
 
   for (entry, mut arguments) in service_calls(&root) {
     arguments["ownerKey"] = json!(SECOND);
     arguments["account"] = json!(SECOND);
+    arguments["administrator"] = json!(true);
 
     let why = refusal_text(&answer(&call(&root, entry, "u60", arguments), morning()).await);
 
@@ -758,7 +788,7 @@ async fn an_argument_naming_an_owner_is_refused_and_reaches_nothing() {
 
   assert!(
     record.service.is_empty(),
-    "a stray owner key is no way into another's mailbox: {record:?}"
+    "no stray argument opens another's mailbox or this machine: {record:?}"
   );
 }
 
@@ -968,7 +998,7 @@ async fn a_person_holding_no_mail_account_is_answered_an_empty_list() {
   let folder = scratch("none");
   let (standing, mail) = service(&folder, true).await;
   let asked = Arc::new(Mutex::new(Asked::default()));
-  let receiver = served(receiver_of(Arc::clone(&asked), Turn::Own)).await;
+  let receiver = served(receiver_of(Arc::clone(&asked), Turn::Own, Paths::Closed)).await;
   let root = data_root("store-none", &receiver, &mail);
 
   assert_eq!(
@@ -1013,7 +1043,7 @@ async fn two_people_of_a_scratch_store_are_answered_their_own_accounts_alone() {
   let first = keep_account(&standing, FIRST, "first").await;
   let second = keep_account(&standing, SECOND, "other").await;
   let asked = Arc::new(Mutex::new(Asked::default()));
-  let receiver = served(receiver_of(Arc::clone(&asked), Turn::Own)).await;
+  let receiver = served(receiver_of(Arc::clone(&asked), Turn::Own, Paths::Closed)).await;
   let root = data_root("store-two", &receiver, &mail);
 
   let result = answer(&call(&root, "mail_accounts", "u60", json!({})), morning()).await;
@@ -1313,7 +1343,7 @@ async fn a_draft_is_made_and_written_under_the_persons_own_key() {
 async fn a_file_is_attached_from_a_path_on_this_machine() {
   use base64::Engine as _;
 
-  let (asked, root) = stand_ins("file", Turn::Own).await;
+  let (asked, root) = stand_ins_as("file", Turn::Own, Paths::Open).await;
   let path = attached_file(&root);
   let attached = answer(
     &call(
@@ -1361,7 +1391,7 @@ async fn a_file_is_attached_from_a_path_on_this_machine() {
 
 #[tokio::test]
 async fn a_path_holding_no_file_is_refused_before_anything_is_sent() {
-  let (asked, root) = stand_ins("paths", Turn::Own).await;
+  let (asked, root) = stand_ins_as("paths", Turn::Own, Paths::Open).await;
   let huge = root.join("huge.bin");
   let bound = (bmo_mail::http::BODY_LIMIT as u64 / 4) * 3;
 
@@ -1397,6 +1427,47 @@ async fn a_path_holding_no_file_is_refused_before_anything_is_sent() {
     "no file read, so nothing sent: {:?}",
     record(&asked).service
   );
+}
+
+#[tokio::test]
+async fn a_path_of_this_machine_is_closed_to_an_account_that_is_not_the_administrator() {
+  /// What the entry answers a call whose person may not have a file of this machine read.
+  const CLOSED: &str = "files are not attached from this machine for this account yet, and the draft can be written without one";
+
+  for (case, answered) in [("ordinary", Paths::Closed), ("unstated", Paths::Unstated)] {
+    let (asked, root) = stand_ins_as(&format!("closed-{case}"), Turn::Own, answered).await;
+
+    // One path standing there and one standing nowhere: what answers is the door, never what stands behind it.
+    for path in [attached_file(&root), root.join("nowhere.txt")] {
+      let why = refusal_text(
+        &answer(
+          &call(
+            &root,
+            "mail_draft_attach",
+            "u60",
+            json!({ "accountName": "box", "draftId": "d1", "path": path }),
+          ),
+          morning(),
+        )
+        .await,
+      );
+
+      assert_eq!(why, CLOSED, "{case}: a call naming {}", path.display());
+    }
+
+    let record = record(&asked);
+
+    assert_eq!(
+      record.acting.len(),
+      2,
+      "{case}: the person is still decided before the door is answered"
+    );
+    assert!(
+      record.service.is_empty(),
+      "{case}: nothing of this machine was read, and nothing was sent: {:?}",
+      record.service
+    );
+  }
 }
 
 #[tokio::test]
