@@ -725,7 +725,6 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
 | an optional page-token service | `POST /page-tokens`, as its caller with the token of its own, for the account and the scopes `Mail.ReadBasic`, `Mail.Read` and `Mail.ReadWrite` |
 | Microsoft Graph | the messages of the person's `sentitems` folder sent within the day, with the page token |
 
-
 ## What the service reaches
 
 The service calls one other unit, the account service, for its servers' delegation chain; its hosted tool calls

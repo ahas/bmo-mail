@@ -128,4 +128,4 @@ fi
 # The release a person's machine runs, packed as an artifact (bmo-testbed's docs/artifacts.md): the binaries
 # and what the release keeps beside them.
 [artifact]
-keep = ["console", "settings.toml", "plugin"]
+keep = ["console", "settings.toml", "skills", "plugin"]

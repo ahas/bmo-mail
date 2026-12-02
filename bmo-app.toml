@@ -113,6 +113,9 @@ text = "Reach the person's own mail with the mail entries: read it with bmo/mail
 name = "bmo-mail"
 dir = "skills/bmo-mail"
 
-# The release a person's machine runs, packed as an artifact: what it keeps beside the binaries.
+# The release a person's machine runs, packed as an artifact: what it keeps beside the binaries. The
+# service's skill and the harness plugin's skill are two folders, and a person's machine needs both: the
+# first is what a session is handed with the first call of the hosted tool, the second how the deployment's
+# own harness is taken in.
 [artifact]
-keep = ["console", "settings.toml", "plugin"]
+keep = ["console", "settings.toml", "skills", "plugin"]
