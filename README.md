@@ -7,7 +7,8 @@ and watched through an adapter for each kind of account, IMAP and submission fir
 itself, runs filter rules as mail arrives, finds sender logos, holds a sent message for the account's undo
 span so it can be taken back, and says on its own event stream what came and what changed. It calls no other
 service. Its hosted tool `mail` gives a person's supervisor that person's own mail: the accounts, folders and
-labels, a page of messages, one message, one conversation, and what the person sent on a day, read from the
+labels, a page of messages, one message and one conversation, a message's flags, labels and folder, drafts
+written, attached and sent, and what the person sent on a day, read from the
 Outlook on their own PC else from Microsoft Graph with a token an optional page-token service lends for them,
 through the receiver, agency, the node service and that page-token service. Every entry acts for the person whose
 own words the turn it answers holds, and no entry takes a person, an account or an owner key as an argument, so a
@@ -29,11 +30,13 @@ stand-in submission server, the console face in `tests/console.rs`: the
 served manifest read through the vendored bmo-ui release's own reading and how far the console's credential and
 the service's token reach, and the screen's words in `tests/words.rs`: every key the screen writes is its own
 pack's or one the release's `wording-keys` module lists. The hosted tool is held in two files, each calling it as
-the tool host calls it. `tests/tool.rs` takes the reading entries: every one asked of the receiver as the
-session's own holder, refused before any mailbox is touched where the turn holds another's words, where the
-receiver says nothing of the turn and where the holder stands for no account; two people of a scratch store
-answered their own accounts alone and a third answered nothing; and the manifest, the schemas and the entries the
-executable answers are held to one another. `tests/sent_mail.rs` takes `bmo/mail_sent` against stand-ins of
+the tool host calls it. `tests/tool.rs` takes the reading entries and the writing ones: every one asked of the
+receiver as the session's own holder, refused before any mailbox is read or written where the turn holds
+another's words, where the receiver says nothing of the turn and where the holder stands for no account; each
+writing entry carrying its route's own fields and answering no body, a file attached from a path on this machine
+alone, and a send never made to go at once; two people of a scratch store answered their own accounts alone and a
+third answered nothing and was refused a write as well; and the manifest, with the host's hints each entry
+carries, the schemas and the entries the executable answers are held to one another. `tests/sent_mail.rs` takes `bmo/mail_sent` against stand-ins of
 agency, the node service, the page-token service and Graph: which machine the acting account chose, the two roads
 in their order, the token each upstream is asked with, and the refusals. `cargo test` runs them all. The console plugin bundle
 carries its browser tests in `client/tests/`: the screen stands on its own in a small Nuxt host there, served by
