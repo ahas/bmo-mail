@@ -6,11 +6,14 @@ Mail as one service with its own API: each login account's own mailboxes, added 
 and watched through an adapter for each kind of account, IMAP and submission first. It threads and pages lists
 itself, runs filter rules as mail arrives, finds sender logos, holds a sent message for the account's undo
 span so it can be taken back, and says on its own event stream what came and what changed. It calls no other
-service. Its hosted tool, `bmo/mail_sent`, reads what a person sent on a day from the Outlook
-on their own PC, else from Microsoft Graph with a token an optional page-token service lends for them, through agency,
-the receiver, the node service and that page-token service. A coding harness takes it through its MCP server, `bmo-mail mcp`, and the `bmo-mail` skill; a console
-takes its screen through the bundle in `client/`, which the service serves with its manifest, as `docs/api.md`
-states.
+service. Its hosted tool `mail` gives a person's supervisor that person's own mail: the accounts, folders and
+labels, a page of messages, one message, one conversation, and what the person sent on a day, read from the
+Outlook on their own PC else from Microsoft Graph with a token an optional page-token service lends for them,
+through the receiver, agency, the node service and that page-token service. Every entry acts for the person whose
+own words the turn it answers holds, and no entry takes a person, an account or an owner key as an argument, so a
+turn that is not one person's own is refused before anything is read. A coding harness of the deployment takes the
+service through its MCP server, `bmo-mail mcp`, and the `bmo-mail-mcp` skill; a console takes its screen through
+the bundle in `client/`, which the service serves with its manifest, as `docs/api.md` states.
 
 ## Tests
 
@@ -25,10 +28,14 @@ account service's delegation chain, an account choosing among them, and the acco
 stand-in submission server, the console face in `tests/console.rs`: the
 served manifest read through the vendored bmo-ui release's own reading and how far the console's credential and
 the service's token reach, and the screen's words in `tests/words.rs`: every key the screen writes is its own
-pack's or one the release's `wording-keys` module lists, and the hosted tool in `tests/sent_mail.rs`, called as
-the tool host calls it against stand-ins of agency, the node service, the page-token service and Graph: whose person and which
-machine, the two roads in their order, the token each upstream is asked with, the refusals, and the schemas its
-folder keeps. `cargo test` runs them all. The console plugin bundle
+pack's or one the release's `wording-keys` module lists. The hosted tool is held in two files, each calling it as
+the tool host calls it. `tests/tool.rs` takes the reading entries: every one asked of the receiver as the
+session's own holder, refused before any mailbox is touched where the turn holds another's words, where the
+receiver says nothing of the turn and where the holder stands for no account; two people of a scratch store
+answered their own accounts alone and a third answered nothing; and the manifest, the schemas and the entries the
+executable answers are held to one another. `tests/sent_mail.rs` takes `bmo/mail_sent` against stand-ins of
+agency, the node service, the page-token service and Graph: which machine the acting account chose, the two roads
+in their order, the token each upstream is asked with, and the refusals. `cargo test` runs them all. The console plugin bundle
 carries its browser tests in `client/tests/`: the screen stands on its own in a small Nuxt host there, served by
 the client's dev server and driven with the mouse in Chromium against a stand-in of the service that keeps what
 the screen changes, and `tests/browser/mail-drag.test.ts` carries a list row onto a folder and a label of the mail
@@ -49,8 +56,9 @@ held to. The build check is `cargo check --all-targets` and the bundle's typeche
 | `examples/` | `openapi`, which prints the OpenAPI document as `docs/openapi.json` keeps it, and `tool_schemas`, which writes the hosted tool's schemas into its folder |
 | `migrations/` | The store, its tables made by these statements in order |
 | `wording/` | The service's own words, one file to a language |
-| `plugin/` | The harness plugin's skill, `skills/bmo-mail/` |
-| `tools/` | The hosted tool, `sent-mail/`: its manifest, its schemas and its manual |
+| `plugin/` | The harness plugin's skill, `skills/bmo-mail-mcp/` |
+| `skills/` | The service's skill, handed to a session with the first call of its hosted tool |
+| `tools/` | The hosted tool, `mail/`: its manifest, the schemas each entry names and the manual they share |
 | `client/` | The console plugin bundle: the mail screen, a project of its own |
 | `deploy/` | The service's user unit |
 | `docs/` | The canonical statements of what the service does, and the OpenAPI document |

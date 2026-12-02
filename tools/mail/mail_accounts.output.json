@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AccountPage",
+  "description": "A page of a list.",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Account"
+      }
+    },
+    "more": {
+      "description": "Whether anything stands past the last item.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "items",
+    "more"
+  ],
+  "$defs": {
+    "Account": {
+      "description": "An account of the owner, as much of it as is answered: never its secrets.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Unique among the owner's accounts: the key the routes name it by.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "The adapter's name.",
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "position": {
+          "description": "Its place in its owner's list, from 1.",
+          "type": "integer",
+          "format": "int64"
+        },
+        "settings": {
+          "description": "Its fields that are not secret.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "incomingServer": {
+          "description": "The incoming server's id; null for a kind that names none.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "outgoingServer": {
+          "description": "The outgoing server's id; null for a kind that names none.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "unreadCount": {
+          "description": "The unread messages of its inbox.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "reachable": {
+          "description": "Whether its server answered; where it did not, the count is 0.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "address",
+        "position",
+        "settings",
+        "unreadCount",
+        "reachable"
+      ]
+    }
+  }
+}

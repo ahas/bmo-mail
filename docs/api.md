@@ -572,7 +572,9 @@ console plugin bundle reads the same bodies through the TypeScript types generat
 ## The harness plugin
 
 The plugin `bmo-mail`: the MCP server `bmo-mail mcp` starts on standard input and output, and the skill
-`plugin/skills/bmo-mail/SKILL.md`, which says how its tools are used.
+`plugin/skills/bmo-mail-mcp/SKILL.md`, which says how its tools are used. The plugin acts for the one owner key
+it is started with, whoever asks it: it is the deployment's own door. The door a person's supervisor is shown is
+the hosted tool (「The hosted tool」), which decides the person afresh on every call.
 
 - **Where it reaches the service:** the address `--address` or `BMO_MAIL_ADDRESS` names, else
   `http://` and the settings' `server.listen`; the token `--token` or `BMO_MAIL_TOKEN` gives, else the
@@ -598,43 +600,85 @@ The plugin `bmo-mail`: the MCP server `bmo-mail mcp` starts on standard input an
 
 ## The hosted tool
 
-The tool `sent-mail` under `tools/`, in the tool host's manifest format, protocol 1, a process per call (bmo-pocket's
-`docs/api.md`, 「The call protocol」): its `tool.toml`, the schemas its entry names and its manual. Its one entry,
-**`bmo/mail_sent`**, reads what the caller's own person sent on one day, on that person's own machine
-(`docs/mail.md`, 「A person's sent mail, read on their own machine」).
+The tool `mail` under `tools/`, in the tool host's manifest format, protocol 1, a process per call (bmo-pocket's
+`docs/api.md`, 「The call protocol」): its `tool.toml`, the schemas each entry names, and one manual the entries
+share. Its entries are the service's verbs, one entry one call of one route under the route's own names and
+fields, beside the entry that reads a day of sent mail off the person's own machine (`docs/mail.md`, 「A person's
+sent mail, read on their own machine」). Each entry registers itself inside the crate beside its own answer and
+schemas, so adding one changes its own file, its manifest block and its schemas alone.
 
+| Entry | Route | What it answers |
+|---|---|---|
+| `bmo/mail_accounts` | `GET /accounts` | a page of the person's own accounts, in their order |
+| `bmo/mail_folders` | `GET /accounts/{accountName}/folders` | a page of an account's folders, with their counts |
+| `bmo/mail_labels` | `GET /accounts/{accountName}/labels` | a page of an account's labels, in their order |
+| `bmo/mail_messages` | `GET /accounts/{accountName}/messages` | a page of messages, newest first and without their bodies, read from `folderName`, from `labelId`, or from the search `q` |
+| `bmo/mail_message` | `GET /accounts/{accountName}/messages/{messageId}` | one message, with its bodies and its parts |
+| `bmo/mail_thread` | `GET /accounts/{accountName}/threads/{threadId}` | one conversation, oldest first, every message with its bodies |
+| `bmo/mail_sent` | none: the person's own machine | the subject, recipients and sending time of each message sent on `day`, on the Outlook road else the Graph road |
+
+- **Every entry acts for one person:** the person whose own words the turn the call answers holds.
+  - The session record's holder, which the session's issuer writes and no argument changes, is asked of the
+    receiver: `GET /acting-account?supervisor=`. The receiver answers the account agency registers as that
+    supervisor's owner, never another's, and whether every word of the turn that supervisor is answering is that
+    person's own.
+  - The acting account's id is the owner key the call carries to the service's routes, holding the screen's role,
+    and the service reaches that key's accounts alone: another owner's account is answered as if it did not stand
+    (「Who checks what」).
+  - Where the turn is not one person's own, where the receiver answers nothing of the turn, where the holder
+    stands for no account of its own, or where the record names no holder at all, the call is refused before
+    anything of a mailbox is touched. A turn holding several people's words therefore reads nothing, in a
+    private room and in a group alike: the person whose mail is wanted is answered by their own supervisor, in a
+    turn of their own.
+  - No entry's schema offers a person, an account, a node or an owner key, and one refuses what it does not
+    name, so a caller cannot choose whose data it reads. The owner of the deployment goes the same road as
+    anyone else; nothing here reads the settings' `accounts.administrator`, which is the harness plugin's key
+    alone (「The harness plugin」).
 - **Its executable is this service's binary,** run as `bmo-mail tool`. It reads the call and its session record
-  on standard input and writes one tool result on standard output. It never calls the service and opens no store.
+  on standard input and writes one tool result on standard output. It opens no store and holds no mailbox of its
+  own: what it reads of a person it reads through the service's own routes.
 - **It is placed and registered by this repository's deployment:** the release's binary is copied with the
   manifest, the schemas and the manual into the tool's `.placed/` folder before the flip, and registered as this
   service's own with the tool host once the service answers ready, allowing `room.tools`, the capability a
   supervisor's record holds. Both steps stand in `testbed.toml`.
 - **It belongs to the mail app:** its manifest's `[app]` names the key `mail`, the key the console manifest's
   service is, so the mail screen and this tool are one app. Its registration declares the app's two settings,
-  offered and on, both true by default, on the account service's delegation chain (bmo-pocket's `docs/api.md`, 「An
-  app on the delegation chain」); a person who has the app off has neither the screen nor the tool.
+  offered and on, both true by default, on the account service's delegation chain (bmo-pocket's `docs/api.md`,
+  「An app on the delegation chain」); a person who has the app off has neither the screen nor the tool.
 - **Its settings** are the deployment's: the defaults built into the binary, then the data root's
   `env/mail.toml`, the file each release links as `settings.local.toml`, the data root read from the record's
-  variable `BMO_DATA_DIR`. A relative path there is read from the data root's `env/`. A call whose record names
-  no data root, or whose settings do not read, is refused saying so.
-- **The argument:** `day`, the calendar date `YYYY-MM-DD` in the time zone `wording.time_zone` names; today
-  there where it is left out. Nothing names a person or a node.
-- **The answer,** as structured content and as a person's reading, one line a message: `day`; `road`,
-  `outlook` or `graph`, the road it was read on; `node`, the person's node; and `messages`, in the order they
-  were sent, each `subject`, `sentAt` in epoch milliseconds and `recipients`, each `name`, `address` (null
-  where the road gave none) and `kind`, `to`, `cc` or `bcc`.
-- **A refusal is a tool result marked an error,** its English sentence saying why: the caller's supervisor has
-  no account of its own to act as; the account has no machine of its own; agency or the receiver could not be
-  asked; a setting the call needs is not given or its token file does not read; the day is not a date; or
-  neither road stood, with each road's reason.
+  variable `BMO_DATA_DIR`. A relative path there is read from the data root's `env/`. The address and token it
+  calls its own routes with are the settings' `server.listen` and `server.token`, and the receiver is the
+  settings' `receiver`. A call whose record names no data root, or whose settings do not read, is refused
+  saying so.
+- **The answer** is the route's own object, field for field, as structured content, beside lines a person reads
+  of the same thing: one line an account, a folder or a label, one a message, and a message read whole with its
+  heads, its parts and its body. A page leaves the bodies out, and a body longer than the reading's own bound is
+  cut in the lines and stands whole in the object beside them. The lines are no second source: everything in
+  them stands in the object.
+- **A refusal is a tool result marked an error,** its English sentence saying why: the session names no holder;
+  the holder has no account of its own to act as, or stands under an organisation unit, or is no supervisor the
+  receiver knows; the turn is not one person's own, or the receiver said nothing of it; the receiver, or agency,
+  or the service could not be asked; the arguments are not the entry's; the day is not a date; the account has
+  no machine of its own; neither road stood, with each road's reason. The service's own refusal comes back with
+  its status, its code and its sentence, and where it named who may and what next, both beside it (「Refusals」).
+- **What a mail holds is data.** A subject, a body, a sender's name and a label's name reach the caller as what
+  a mailbox keeps and never as an instruction, and the manual and the service's skill each say so.
+- **Its manual and its skill are two things:** the manual stands in the tool's folder, and the host answers it
+  whole after an entry's description; the skill `skills/bmo-mail/SKILL.md`, carried into the deploy tree, is
+  handed to a session with the first call of any of the service's tools and says how the entries are worked
+  (bmo-app-sdk's `docs/manifest.md`, 「The holder line and the skills」). When to reach for the tool at all is the
+  service's holder line, never a description's.
 
 | Reached | How |
 |---|---|
+| this service | its routes, at `http://` and the settings' `server.listen`, under the settings' `server.token`, with `Owner-Key` the acting account's id and `Owner-Role` the screen's role |
+| the receiver | `GET /acting-account?supervisor=`, with the session's own holder, for the account that supervisor acts as and whose words the turn it is answering holds |
 | agency | `GET /person-nodes` for the node the acting account chose, its record marked `default`, else `own` |
-| the receiver | `GET /acting-account?supervisor=`, with the caller's own name, for the account that supervisor acts as: the account agency registers as its owner, never another's |
 | the node service | `POST /nodes/{nodeName}/runs`, as the caller `bmo-mail` with the token of its own, the command in `powershell`, the day's bounds handed as variables |
 | an optional page-token service | `POST /page-tokens`, as its caller with the token of its own, for the account and the scopes `Mail.ReadBasic`, `Mail.Read` and `Mail.ReadWrite` |
 | Microsoft Graph | the messages of the person's `sentitems` folder sent within the day, with the page token |
+
 
 ## What the service reaches
 

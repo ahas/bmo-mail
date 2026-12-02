@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mail_message input",
+  "description": "`mail_message`: one message, with its bodies.",
+  "type": "object",
+  "properties": {
+    "accountName": {
+      "description": "The account to read, as `mail_accounts` names it.",
+      "type": "string"
+    },
+    "messageId": {
+      "description": "The message's id, as `mail_messages` gives it. An id names a message in one folder only: a move gives a\nnew one.",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "accountName",
+    "messageId"
+  ]
+}

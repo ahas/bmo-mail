@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FolderPage",
+  "description": "A page of a list.",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Folder"
+      }
+    },
+    "more": {
+      "description": "Whether anything stands past the last item.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "items",
+    "more"
+  ],
+  "$defs": {
+    "Folder": {
+      "description": "A folder of an account's mailbox.",
+      "type": "object",
+      "properties": {
+        "accountName": {
+          "type": "string"
+        },
+        "name": {
+          "description": "The folder's full name on the server: its key.",
+          "type": "string"
+        },
+        "shortName": {
+          "description": "The last step of the name.",
+          "type": "string"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FolderRole"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "position": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "unreadCount": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "totalCount": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "accountName",
+        "name",
+        "shortName",
+        "position",
+        "unreadCount",
+        "totalCount"
+      ]
+    },
+    "FolderRole": {
+      "description": "The part a special-use folder plays.",
+      "type": "string",
+      "enum": [
+        "inbox",
+        "sent",
+        "drafts",
+        "junk",
+        "trash"
+      ]
+    }
+  }
+}

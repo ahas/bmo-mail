@@ -1,9 +1,8 @@
 //! A person's sent mail, read on their own machine (`docs/mail.md`, 「A person's sent mail, read on their own
-//! machine」): the account the caller's supervisor acts as, the node that account chose, then the day's sent
-//! mail read on the Outlook road, else on the Graph road, each message's subject, recipients and sending time
-//! alone.
+//! machine」): for the account the call acts for, the node that account chose, then the day's sent mail read on
+//! the Outlook road, else on the Graph road, each message's subject, recipients and sending time alone. Who the
+//! call acts for, and whether it may act at all, is settled before this is reached (`crate::tool`).
 
-pub mod call;
 pub mod graph;
 pub mod outlook;
 
@@ -12,9 +11,7 @@ use chrono_tz::Tz;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::clients::Failure;
 use crate::clients::agency::Agency;
-use crate::clients::receiver::Receiver;
 use crate::settings::Settings;
 
 /// What the tool is asked.
@@ -97,17 +94,6 @@ pub struct SentMail {
   pub messages: Vec<SentMessage>,
 }
 
-/// The tool's input and output schemas, as its folder keeps them in `input.json` and `output.json`.
-pub fn schemas() -> (String, String) {
-  let written = |schema: schemars::Schema| {
-    let mut text = serde_json::to_string_pretty(&schema).unwrap_or_default();
-    text.push('\n');
-    text
-  };
-
-  (written(schemars::schema_for!(SentMailAsk)), written(schemars::schema_for!(SentMail)))
-}
-
 /// A calendar day in a time zone, from its midnight to the next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Day {
@@ -143,20 +129,12 @@ fn midnight(date: NaiveDate, zone: Tz) -> DateTime<Utc> {
     .map_or_else(|| start.and_utc(), |moment| moment.with_timezone(&Utc))
 }
 
-/// The sentence for a call the receiver gave no account to act as: its refusal names the supervisor and why it
-/// stands for none, and a failure to reach the receiver says that instead.
-fn acting_refused(agent: &str, why: Failure) -> String {
-  match why {
-    Failure::Refused { .. } => format!("{agent} has no account of its own to act as: {why}"),
-    other => format!("the receiver could not be asked: {other}"),
-  }
-}
-
-/// The day's sent mail of the person the supervisor `agent` acts as, read on their own node; refused with an
-/// English sentence.
+/// The day's sent mail of the person the `account` stands for, read on their own node; refused with an English
+/// sentence. Who the call acts for, and whether the turn it answers is that person's own, is settled before
+/// this is reached (`crate::tool`).
 pub async fn read(
   settings: &Settings,
-  agent: &str,
+  account: &str,
   ask: &SentMailAsk,
   now: DateTime<Utc>,
 ) -> Result<SentMail, String> {
@@ -166,21 +144,18 @@ pub async fn read(
     .parse()
     .map_err(|_| format!("the time zone {} is none the tool knows", settings.wording.time_zone))?;
   let day = Day::of(ask.day.as_deref(), zone, now)?;
-  let receiver =
-    Receiver::new(&settings.receiver).map_err(|why| format!("the receiver could not be asked: {why}"))?;
-  let account = receiver.acting_account(agent).await.map_err(|why| acting_refused(agent, why))?;
   let unasked = |why| format!("agency could not be asked: {why}");
   let agency = Agency::new(&settings.agency).map_err(unasked)?;
   let node = agency
-    .chosen_node(&account)
+    .chosen_node(account)
     .await
     .map_err(unasked)?
     .ok_or_else(|| format!("the account {account} has no machine of its own"))?;
 
-  let (road, mut messages) = match outlook::read(&settings.node, &node, &account, &day).await {
+  let (road, mut messages) = match outlook::read(&settings.node, &node, account, &day).await {
     Ok(messages) => (Road::Outlook, messages),
     Err(outlook) => {
-      match graph::read(&settings.page_tokens, &settings.graph.address, &account, &day).await {
+      match graph::read(&settings.page_tokens, &settings.graph.address, account, &day).await {
         Ok(messages) => (Road::Graph, messages),
         Err(graph) => {
           return Err(format!("neither road stood on {node}: Outlook: {outlook}; Graph: {graph}"));

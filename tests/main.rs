@@ -10,5 +10,6 @@ mod removal;
 mod road;
 mod sent_mail;
 mod servers;
+mod tool;
 mod watcher;
 mod words;

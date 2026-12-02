@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mail_labels input",
+  "description": "`mail_labels`: one account's labels, paged by position.",
+  "type": "object",
+  "properties": {
+    "accountName": {
+      "description": "The account to read, as `mail_accounts` names it.",
+      "type": "string"
+    },
+    "after": {
+      "description": "The position of the last label read: the labels after it.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64",
+      "default": null
+    },
+    "limit": {
+      "description": "The most labels the answer holds; the whole list where none is given.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0,
+      "default": null
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "accountName"
+  ]
+}

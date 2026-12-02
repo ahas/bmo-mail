@@ -23,8 +23,10 @@ flowchart TD
   AccountService -->|"system mail: POST /system-mails"| Service
 ```
 
-Beside the service stands its hosted tool, which reads what a person sent from their own machine and touches
-neither the service nor its store (「A person's sent mail, read on their own machine」).
+Beside the service stands its hosted tool, whose entries answer for one person and that person alone: the
+mailbox entries call the service's own routes under that person's owner key, and one entry reads what the person
+sent from their own machine, touching neither the service nor its store (「A person's sent mail, read on their own
+machine」). Whose person a call answers for, and when it answers at all, is `docs/api.md`, 「The hosted tool」.
 
 ## Scope
 
@@ -867,7 +869,10 @@ flowchart TD
   person: a caller reads its own person's mail and nobody else's. Where the receiver answers no account the call
   is refused, and nothing is read in its place: no supervisor of that name (404 `unknown-supervisor`), a
   supervisor agency registers with no owner account (409 `no-owner-account`), or one it files under an
-  organisation unit rather than an account (409 `units-supervisor`).
+  organisation unit rather than an account (409 `units-supervisor`). The receiver answers for the same call
+  whether every word of the turn that supervisor is answering is that person's own, and where it is not, or the
+  receiver answers nothing of it, the call is refused before any machine is asked (`docs/api.md`, 「The hosted
+  tool」).
 - **Which machine.** Every account reads on the node it chose among agency's records of its nodes, the acting
   account as any other: the record it marks `default`, else the record of its `own` machine. An account with
   neither, whatever designations it holds, has no machine of its own and is refused saying so before any machine

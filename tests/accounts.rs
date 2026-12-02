@@ -30,7 +30,9 @@ fn provider() {
   let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
 }
 
-fn scratch(name: &str) -> PathBuf {
+/// A scratch folder of its own, taken down where one stands: `pub` for the other test modules that boot a
+/// service of their own beside these routes.
+pub fn scratch(name: &str) -> PathBuf {
   provider();
 
   let folder = std::env::temp_dir().join(format!("bmo-mail-accounts-{}-{name}", std::process::id()));
@@ -100,8 +102,9 @@ async fn unanswered_servers(standing: &Standing, owner: &str) -> (i64, i64) {
   )
 }
 
-/// A service answering on a port of its own, and its standing.
-async fn service(folder: &Path, sealing: bool) -> (Arc<Standing>, String) {
+/// A service answering on a port of its own, and its standing: `pub` for the other test modules that read these
+/// very routes from behind their own caller.
+pub async fn service(folder: &Path, sealing: bool) -> (Arc<Standing>, String) {
   let settings = settings(folder, &[]);
   let store = Store::open(&settings.store.path).await.expect("the store opens");
   let wording = Wording::load(&settings).expect("the words load");
@@ -126,7 +129,9 @@ fn refused(failure: ClientFailure) -> (u16, String) {
   }
 }
 
-async fn keep_account(standing: &Standing, owner: &str, name: &str) -> Account {
+/// An account kept in the store under an owner key, its servers standing at ports that answer nothing: `pub`
+/// for the other test modules, which need a person's own account without signing in anywhere.
+pub async fn keep_account(standing: &Standing, owner: &str, name: &str) -> Account {
   let (incoming, outgoing) = unanswered_servers(standing, owner).await;
 
   standing

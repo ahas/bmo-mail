@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mail_folders input",
+  "description": "`mail_folders`: one account's folders, paged by position.",
+  "type": "object",
+  "properties": {
+    "accountName": {
+      "description": "The account to read, as `mail_accounts` names it.",
+      "type": "string"
+    },
+    "after": {
+      "description": "The position of the last folder read: the folders after it.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64",
+      "default": null
+    },
+    "limit": {
+      "description": "The most folders the answer holds; the whole list where none is given.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0,
+      "default": null
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "accountName"
+  ]
+}

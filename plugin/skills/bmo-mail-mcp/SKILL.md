@@ -1,9 +1,9 @@
 ---
-name: bmo-mail
+name: bmo-mail-mcp
 description: How the bmo-mail MCP tools list an account's folders, labels and messages, read a message or a whole conversation, change flags, labels and folders, and write and send a draft, with each tool's arguments and each refusal's next step.
 ---
 
-# bmo-mail
+# bmo-mail-mcp
 
 The mail service holds each owner's own mailboxes. The `bmo-mail` MCP server has one tool per route; every tool
 but `mail_accounts` requires `accountName`.

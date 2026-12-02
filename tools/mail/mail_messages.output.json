@@ -1,0 +1,264 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MessagePage",
+  "description": "A page of a list.",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Message"
+      }
+    },
+    "more": {
+      "description": "Whether anything stands past the last item.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "items",
+    "more"
+  ],
+  "$defs": {
+    "Message": {
+      "description": "A message.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Opaque: names the message's folder and its UID there.",
+          "type": "string"
+        },
+        "accountName": {
+          "type": "string"
+        },
+        "threadId": {
+          "description": "Opaque: the same for every message of the conversation.",
+          "type": "string"
+        },
+        "folderName": {
+          "type": "string"
+        },
+        "internetMessageId": {
+          "description": "Its `Message-ID`, without angle brackets.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "inReplyTo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "subject": {
+          "type": "string"
+        },
+        "from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Mailbox"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Mailbox"
+          }
+        },
+        "cc": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Mailbox"
+          }
+        },
+        "bcc": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Mailbox"
+          }
+        },
+        "replyTo": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Mailbox"
+          }
+        },
+        "at": {
+          "description": "When it reached its folder, else its date.",
+          "type": "integer",
+          "format": "int64"
+        },
+        "flags": {
+          "description": "Every flag it carries but the labels' keywords.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "labelIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "receiptTo": {
+          "description": "Where a read receipt is asked to go.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "snippet": {
+          "type": "string"
+        },
+        "text": {
+          "description": "The decoded plain-text body; null in a page, and where it has none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "html": {
+          "description": "The decoded HTML body; null in a page, and where it has none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Part"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "accountName",
+        "threadId",
+        "folderName",
+        "references",
+        "subject",
+        "to",
+        "cc",
+        "bcc",
+        "replyTo",
+        "at",
+        "flags",
+        "labelIds",
+        "snippet",
+        "parts"
+      ]
+    },
+    "Mailbox": {
+      "description": "A name and an address.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The display name; null where none is given.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "address": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "address"
+      ]
+    },
+    "Part": {
+      "description": "A part of a message.",
+      "type": "object",
+      "properties": {
+        "partId": {
+          "description": "Its number in the message: `1.2`.",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/PartKind"
+        },
+        "mediaType": {
+          "type": "string"
+        },
+        "charset": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "encoding": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fileName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "size": {
+          "description": "The encoded size the server reports.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "contentId": {
+          "description": "The content id, without angle brackets.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "partId",
+        "kind",
+        "mediaType",
+        "size"
+      ]
+    },
+    "PartKind": {
+      "description": "What a part of a message is to the message.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "attachment"
+          ]
+        },
+        {
+          "description": "The plain-text body.",
+          "type": "string",
+          "const": "text"
+        },
+        {
+          "description": "The HTML body.",
+          "type": "string",
+          "const": "html"
+        },
+        {
+          "description": "A picture an HTML body shows by its content id.",
+          "type": "string",
+          "const": "inline"
+        }
+      ]
+    }
+  }
+}

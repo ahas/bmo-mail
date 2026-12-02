@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LabelPage",
+  "description": "A page of a list.",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Label"
+      }
+    },
+    "more": {
+      "description": "Whether anything stands past the last item.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "items",
+    "more"
+  ],
+  "$defs": {
+    "Label": {
+      "description": "A label of an account.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "description": "1 to 60 characters, one per name in an account.",
+          "type": "string"
+        },
+        "colour": {
+          "description": "`#` and six hex digits, in lower case.",
+          "type": "string"
+        },
+        "position": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "colour",
+        "position"
+      ]
+    }
+  }
+}

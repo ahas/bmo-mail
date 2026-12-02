@@ -91,7 +91,7 @@ async fn main() -> ExitCode {
       eprintln!("bmo-mail: the call could not be read: {why}");
       return ExitCode::FAILURE;
     }
-    println!("{}", bmo_mail::sent_mail::call::answer(&input, chrono::Utc::now()).await);
+    println!("{}", bmo_mail::tool::answer(&input, chrono::Utc::now()).await);
 
     return ExitCode::SUCCESS;
   }

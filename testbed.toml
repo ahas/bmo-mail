@@ -76,23 +76,23 @@ reach = "bin/bmo-mail console-reach"
 # The tool placed in its folder's .placed/, the folder the tool host reads: the executable
 # the release's bin/ holds, its manifest, its manual and the schemas beside it.
 [[deploy.step]]
-id = "place-sent-mail-tool"
+id = "place-mail-tool"
 phase = "before-flip"
 command = '''
 set -eu
-rm -rf tools/sent-mail/.placed
-mkdir -p tools/sent-mail/.placed
-cp bin/bmo-mail tools/sent-mail/tool.toml tools/sent-mail/manual.md tools/sent-mail/*.json tools/sent-mail/.placed/
+rm -rf tools/mail/.placed
+mkdir -p tools/mail/.placed
+cp bin/bmo-mail tools/mail/tool.toml tools/mail/manual.md tools/mail/*.json tools/mail/.placed/
 '''
 
 # The placed tool registered with the tool host under this service's name, carrying the
 # capability its entries ask for.
 [[deploy.step]]
-id = "register-sent-mail-tool"
+id = "register-mail-tool"
 phase = "after-health"
 command = '''
 set -eu
-bmo pocket put tools/sent-mail/.placed --placed --service bmo-mail --allow room.tools
+bmo pocket put tools/mail/.placed --placed --service bmo-mail --allow room.tools
 '''
 
 # This service's standing line in every agent's brain, declared once the service is up (the brain's

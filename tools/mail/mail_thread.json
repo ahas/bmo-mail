@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mail_thread input",
+  "description": "`mail_thread`: one conversation, with every message's bodies.",
+  "type": "object",
+  "properties": {
+    "accountName": {
+      "description": "The account to read, as `mail_accounts` names it.",
+      "type": "string"
+    },
+    "threadId": {
+      "description": "The conversation's id, as `mail_messages` gives it.",
+      "type": "string"
+    },
+    "folderName": {
+      "description": "The folder the conversation was opened from, read beside the inbox and the sent folders.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "accountName",
+    "threadId"
+  ]
+}

@@ -29,6 +29,7 @@ pub mod sent_mail;
 pub mod servers;
 pub mod settings;
 pub mod store;
+pub mod tool;
 pub mod watcher;
 pub mod wire;
 pub mod wording;

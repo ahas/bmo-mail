@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mail_messages input",
+  "description": "`mail_messages`: what a page of messages reads, and where it starts.",
+  "type": "object",
+  "properties": {
+    "accountName": {
+      "description": "The account to read, as `mail_accounts` names it.",
+      "type": "string"
+    },
+    "folderName": {
+      "description": "The folder to read; the inbox where neither it, `q` nor `labelId` is given.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "q": {
+      "description": "The search box's words: `from:`, `to:`, `subject:`, `label:`, `in:` (a folder, or `spam`, `trash`,\n`sent`, `drafts`, `starred`), `is:unread`, `is:starred`, `has:attachment`, `before:` and `after:` with a\ndate such as `2026-10-01`, and plain words of the text.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "labelId": {
+      "description": "One label's messages, by the id `mail_labels` gives.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "before": {
+      "description": "A message's `at`: the messages older than it.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64",
+      "default": null
+    },
+    "after": {
+      "description": "A message's `at`: the messages newer than it, the oldest of them.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64",
+      "default": null
+    },
+    "limit": {
+      "description": "1 to 100; 50 where none is given.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0,
+      "default": null
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "accountName"
+  ]
+}

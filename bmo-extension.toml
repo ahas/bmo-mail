@@ -13,6 +13,6 @@ repository = "https://github.com/ahas/bmo-mail"
 
 [contributes]
 apps = ["mail"]
-tools = ["sent-mail"]
+tools = ["mail"]
 skills = ["bmo-mail"]
 memory_packs = ["mail.when"]

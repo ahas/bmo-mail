@@ -24,11 +24,13 @@ async fn road_a_call_took(base: &str) -> String {
     token: "unit-token".to_owned(),
     token_file: None::<PathBuf>,
   };
-  Receiver::new(&upstream)
+  let acting = Receiver::new(&upstream)
     .expect("the settings name the unit")
-    .acting_account("agent")
+    .acting_for("agent")
     .await
-    .expect("the unit answered")
+    .expect("the unit answered");
+
+  acting.account
 }
 
 #[tokio::test]

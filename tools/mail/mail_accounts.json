@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mail_accounts input",
+  "description": "`mail_accounts`: the paging of the person's own account list.",
+  "type": "object",
+  "properties": {
+    "after": {
+      "description": "The position of the last account read: the accounts after it.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64",
+      "default": null
+    },
+    "limit": {
+      "description": "The most accounts the answer holds; the whole list where none is given.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0,
+      "default": null
+    }
+  },
+  "additionalProperties": false
+}

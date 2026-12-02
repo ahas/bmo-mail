@@ -1,8 +1,8 @@
-//! The hosted tool (`docs/mail.md`, 「A person's sent mail, read on their own machine」), called as the tool host
-//! calls it, against stand-ins of the receiver, agency, the node service, the page-token service and Microsoft
-//! Graph served here: whose account the caller's supervisor acts as and which machine that account chose, the
-//! Outlook road and the Graph road in their order, what each upstream is asked with which token, and the
-//! refusals. The schemas the tool's folder keeps are the types'.
+//! The `mail_sent` entry (`docs/mail.md`, 「A person's sent mail, read on their own machine」), called as the tool
+//! host calls the tool, against stand-ins of the receiver, agency, the node service, the page-token service and
+//! Microsoft Graph served here: which machine the acting account chose, the Outlook road and the Graph road in
+//! their order, what each upstream is asked with which token, and the refusals. Whose account a call acts for,
+//! and whose words its turn holds, is the tool's own reading (`crate::tool`) and is held there.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -15,10 +15,9 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use bmo_mail::sent_mail::call::answer;
 use bmo_mail::sent_mail::graph::SCOPES;
 use bmo_mail::sent_mail::outlook::{FROM_VARIABLE, SHELL, TO_VARIABLE};
-use bmo_mail::sent_mail::schemas;
+use bmo_mail::tool::answer;
 use chrono::{DateTime, Utc};
 use flate2::Compression;
 use flate2::write::GzEncoder;
@@ -110,6 +109,7 @@ async fn acting_account(
       "supervisor": supervisor.clone(),
       "account": account,
       "administrator": false,
+      "personalTurn": true,
     }))
     .into_response()
   };
@@ -496,14 +496,4 @@ async fn a_day_that_is_not_a_date_is_refused() {
   let why = refusal_text(&answer(&call(&root, "u60", json!({ "day": "20 November" })), morning()).await);
 
   assert!(why.contains("the day 20 November is not a date"), "{why}");
-}
-
-#[test]
-fn the_schemas_the_tools_folder_keeps_are_the_types() {
-  let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tools").join("sent-mail");
-  let (input, output) = schemas();
-  let kept = |file: &str| std::fs::read_to_string(folder.join(file)).expect("the schema file reads");
-
-  assert_eq!(kept("input.json"), input, "cargo run --example tool_schemas writes them again");
-  assert_eq!(kept("output.json"), output, "cargo run --example tool_schemas writes them again");
 }

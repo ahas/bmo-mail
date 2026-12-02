@@ -30,9 +30,10 @@ check_script = "check"
 typecheck = true
 reach = true
 
-# The service's own binary is the tool's executable, so the binaries line stays one.
+# The service's own binary is the tool's executable, so the binaries line stays one, and the tool's folder
+# stands at tools/mail beside the name it registers under.
 [tool]
-name = "sent-mail"
+name = "mail"
 service = "bmo-mail"
 
 [[token]]
@@ -104,13 +105,13 @@ value = "{{token.mail.console}}"
 [[memory]]
 key = "mail.when"
 type = "tip"
-recall_condition = "a person's sent mail of a day"
-text = "Read the person's sent mail of that day with bmo/mail_sent."
+recall_condition = "a person's mail: their accounts, folders, labels, messages or what they sent"
+text = "Read the person's own mail with bmo/mail_accounts, bmo/mail_folders, bmo/mail_labels, bmo/mail_messages, bmo/mail_message and bmo/mail_thread, and what they sent on a day with bmo/mail_sent."
 
 # How its tools are used, handed with the first call of any of them.
 [[skill]]
 name = "bmo-mail"
-dir = "plugin/skills/bmo-mail"
+dir = "skills/bmo-mail"
 
 # The release a person's machine runs, packed as an artifact: what it keeps beside the binaries.
 [artifact]

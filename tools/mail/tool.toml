@@ -1,0 +1,102 @@
+# The mail service's hosted tool (docs/api.md, 「The hosted tool」): the service's mailboxes as entries a
+# supervisor calls, each one call of one route under the route's own names and fields, beside the entry that
+# reads what the person sent on a day from their own machine. Every entry acts for the person whose own words
+# the turn it answers holds, judged from the session record by the receiver: no argument names a person, an
+# account or an owner key, and a call on a turn that is not that person's own is refused before anything of a
+# mailbox is touched. The executable is the service's own binary, run as `bmo-mail tool`; the crate's tests
+# hold every entry here to the executable answering it and to the schemas kept beside this manifest.
+
+[tool]
+name = "mail"
+protocol = 1
+language = "rust"
+build = 'cargo build --release --bin bmo-mail && cp "$BMO_CARGO_TARGET/release/bmo-mail" "$BMO_TOOL_OUT/"'
+check = 'cargo test --test main tool::'
+run = ["bmo-mail", "tool"]
+
+[[entry]]
+namespace = "bmo"
+name = "mail_accounts"
+title = "List the mail accounts"
+description = "The mail accounts of the person this call answers for, each with its name, its address and its inbox's unread count."
+manual = "manual.md"
+input = "mail_accounts.json"
+output = "mail_accounts.output.json"
+hints = { read_only = true, open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "mail_folders"
+title = "List an account's folders"
+description = "An account's mail folders with their unread and total counts; an account names its folders by."
+manual = "manual.md"
+input = "mail_folders.json"
+output = "mail_folders.output.json"
+hints = { read_only = true, open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "mail_labels"
+title = "List an account's labels"
+description = "An account's labels in their order, each with its id, its name and its colour."
+manual = "manual.md"
+input = "mail_labels.json"
+output = "mail_labels.output.json"
+hints = { read_only = true, open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "mail_messages"
+title = "List messages"
+description = "A page of an account's messages, newest first and without their bodies, read from a folder, a label or a search."
+manual = "manual.md"
+input = "mail_messages.json"
+output = "mail_messages.output.json"
+hints = { read_only = true, open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "mail_message"
+title = "Read one message"
+description = "One message whole: its heads, its recipients, its parts and its bodies."
+manual = "manual.md"
+input = "mail_message.json"
+output = "mail_message.output.json"
+hints = { read_only = true, open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "mail_thread"
+title = "Read one conversation"
+description = "One conversation: every message of it with its bodies, oldest first."
+manual = "manual.md"
+input = "mail_thread.json"
+output = "mail_thread.output.json"
+hints = { read_only = true, open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "mail_sent"
+title = "Read the person's sent mail"
+description = "The subject, recipients and time of each message the person this call answers for sent on one day."
+manual = "manual.md"
+input = "mail_sent.json"
+output = "mail_sent.output.json"
+hints = { read_only = true, open_world = true }
+capabilities = ["room.tools"]
+
+# The mail app: the mail screen and this tool are one app, whose two settings `bmo pocket put` declares on the
+# delegation chain (docs/api.md, 「The hosted tool」).
+[app]
+key = "mail"
+name = "Mail"
+description = "Reads, writes and sorts the mail of a person's accounts, and lets their supervisor read what they sent."
+icon = "i-material-symbols-mail-outline"
+offered = true
+on = true
