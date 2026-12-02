@@ -8,17 +8,11 @@ use chrono::DateTime;
 use chrono_tz::Tz;
 use schemars::JsonSchema;
 use serde::Deserialize;
-use serde_json::Value;
 
+use super::showing::{heading, paged, whole, written};
 use super::{Answer, Calling, Entry, Schemas, refused, schemas_of};
 use crate::sent_mail::{Recipient, RecipientKind, SentMail, SentMailAsk, SentMessage, read};
-use crate::wire::{
-  Account, Folder, Label, ListQuery, Mailbox, Message, MessageQuery, Page, Part, PartKind, Thread,
-  ThreadQuery,
-};
-
-/// The most characters a reading holds of a body; the whole of it stands in the answer beside the reading.
-const LONGEST: usize = 4_000;
+use crate::wire::{Account, Folder, Label, ListQuery, Message, MessageQuery, Page, Thread, ThreadQuery};
 
 /// `mail_accounts`: the paging of the person's own account list.
 #[derive(Deserialize, JsonSchema)]
@@ -345,130 +339,12 @@ crate::tool_entry!(ReadMessage);
 crate::tool_entry!(ReadThread);
 crate::tool_entry!(ReadSentDay);
 
-/// The answer as a program reads it, beside the lines a person reads.
-fn written<T: serde::Serialize>(answer: &T) -> Result<Value, String> {
-  serde_json::to_value(answer).map_err(|why| format!("the answer does not read: {why}"))
-}
-
-/// A page's lines, with the step a reader takes for what stands past them where more does: `step` names the
-/// argument to give and the cursor to give it.
-fn paged<T>(lines: Vec<String>, page: &Page<T>, step: impl Fn(&T) -> String) -> Vec<String> {
-  match (page.more, page.items.last()) {
-    (true, Some(last)) => {
-      let mut lines = lines;
-
-      lines.push(format!("More stand behind these: ask again with {}.", step(last)));
-
-      lines
-    }
-    _ => lines,
-  }
-}
-
 /// A message's HTML body stands in the answer where the call asked for it, or where HTML is the only body the
 /// message holds. The service's route is answered unchanged: the entry leaves the HTML out of what it answers.
 fn keep_html(message: &mut Message, asked: bool) {
   if !asked && message.text.is_some() {
     message.html = None;
   }
-}
-
-/// One message as a page's line: when it reached its folder, who sent it, its subject, what it carries, and the
-/// two ids that open it. The body stands in the answer of `mail_message` alone.
-fn heading(message: &Message, zone: Tz) -> String {
-  let marks = [
-    (!message.flags.iter().any(|flag| flag == "\\Seen")).then_some("unread"),
-    message
-      .parts
-      .iter()
-      .any(|part| part.kind == PartKind::Attachment)
-      .then_some("attachment"),
-  ]
-  .into_iter()
-  .flatten()
-  .collect::<Vec<_>>()
-  .join(", ");
-
-  let line = format!(
-    "{}  {}/{}  {}  from {}  id: {}  thread: {}",
-    at(message.at, zone),
-    message.account_name,
-    message.folder_name,
-    message.subject,
-    message.from.as_ref().map(mailbox).unwrap_or_default(),
-    message.id,
-    message.thread_id
-  );
-
-  if marks.is_empty() { line } else { format!("{line}  [{marks}]") }
-}
-
-/// One message as a person reads it: its heads, its parts and its body.
-fn whole(message: &Message, zone: Tz) -> Vec<String> {
-  let mut lines = vec![
-    format!("id: {}  thread: {}", message.id, message.thread_id),
-    format!("account: {}  folder: {}", message.account_name, message.folder_name),
-    format!("at: {}", at(message.at, zone)),
-    format!("subject: {}", message.subject),
-  ];
-
-  if let Some(from) = message.from.as_ref().map(mailbox) {
-    lines.push(format!("from: {from}"));
-  }
-  for (head, boxes) in [
-    ("to", &message.to),
-    ("cc", &message.cc),
-    ("bcc", &message.bcc),
-    ("replyTo", &message.reply_to),
-  ] {
-    if !boxes.is_empty() {
-      lines.push(format!("{head}: {}", boxes.iter().map(mailbox).collect::<Vec<_>>().join(", ")));
-    }
-  }
-  if !message.flags.is_empty() {
-    lines.push(format!("flags: {}", message.flags.join(", ")));
-  }
-  if !message.label_ids.is_empty() {
-    lines.push(format!("labels: {}", message.label_ids.join(", ")));
-  }
-  if !message.parts.is_empty() {
-    lines.push(format!("parts: {}", message.parts.iter().map(part).collect::<Vec<_>>().join("; ")));
-  }
-  lines.push(String::new());
-  lines.push(match (message.text.as_deref(), message.html.as_deref()) {
-    (Some(body), _) => shortened(body),
-    (None, Some(body)) => format!("the body is HTML:\n{}", shortened(body)),
-    (None, None) => "no body".to_owned(),
-  });
-
-  lines
-}
-
-/// One part of a message as a line writes it.
-fn part(part: &Part) -> String {
-  let named = part.file_name.as_deref().map_or_else(String::new, |name| format!(" {name}"));
-
-  format!("{} {}{} ({} bytes)", part.part_id, kind(part.kind), named, part.size)
-}
-
-/// What a part is, in the word the answer gives it.
-fn kind(kind: PartKind) -> &'static str {
-  match kind {
-    PartKind::Text => "text",
-    PartKind::Html => "html",
-    PartKind::Attachment => "attachment",
-    PartKind::Inline => "inline",
-  }
-}
-
-/// A body, held to what reads at once; the whole of it stands beside the reading.
-fn shortened(body: &str) -> String {
-  if body.chars().count() <= LONGEST {
-    return body.to_owned();
-  }
-  let cut: String = body.chars().take(LONGEST).collect();
-
-  format!("{cut}\n(the body is cut short here; its whole stands in the answer)")
 }
 
 /// One message sent as a line: its time, its subject and its recipients by kind.
@@ -498,19 +374,4 @@ fn sent_recipient(recipient: &Recipient) -> String {
     (name, Some(address)) if name != address => format!("{name} <{address}>"),
     (name, _) => name.to_owned(),
   }
-}
-
-/// A mailbox: the name and the address in angle brackets, the address alone where no name is given.
-fn mailbox(box_: &Mailbox) -> String {
-  match box_.name.as_deref().map(str::trim) {
-    Some(name) if !name.is_empty() => format!("{name} <{}>", box_.address),
-    _ => box_.address.clone(),
-  }
-}
-
-/// A moment as a line writes it, in the zone the service's words keep time in.
-fn at(at: i64, zone: Tz) -> String {
-  DateTime::from_timestamp_millis(at)
-    .map(|moment| moment.with_timezone(&zone).format("%Y-%m-%d %H:%M").to_string())
-    .unwrap_or_default()
 }

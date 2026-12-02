@@ -615,6 +615,12 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
 | `bmo/mail_messages` | `GET /accounts/{accountName}/messages` | a page of messages, newest first and without their bodies, read from `folderName`, from `labelId`, or from the search `q` |
 | `bmo/mail_message` | `GET /accounts/{accountName}/messages/{messageId}` | one message, with its parts, its text and its HTML body where the message holds no text or the call asks `html` |
 | `bmo/mail_thread` | `GET /accounts/{accountName}/threads/{threadId}` | one conversation, oldest first, every message with its text and its HTML body where it holds no text or the call asks `html` |
+| `bmo/mail_update` | `PATCH /accounts/{accountName}/messages/{messageId}` | the message as it now stands, its bodies left out: `addFlags`, `removeFlags`, `addLabelIds`, `removeLabelIds`, `folderName` |
+| `bmo/mail_draft` | `POST /accounts/{accountName}/drafts` | the draft started and saved in the drafts folder, its body left out: `replyTo`, `replyAll`, `forward` |
+| `bmo/mail_draft_update` | `PATCH /accounts/{accountName}/drafts/{draftId}` | the draft saved again under the same id, its body left out: any of `to`, `cc`, `bcc`, `subject`, `body`, `attachments`, `receiptRequested` |
+| `bmo/mail_draft_attach` | `POST /accounts/{accountName}/drafts/{draftId}/attachments` | the draft with the file attached, its body left out; the file is read from `path` on the machine the call runs on |
+| `bmo/mail_send` | `POST /accounts/{accountName}/sends` | the send, which waits for the account's undo span: `draftId`, `sendAt?` |
+| `bmo/mail_send_cancel` | `DELETE /accounts/{accountName}/sends/{sendId}` | lines saying the waiting send is taken back and its draft stays; the route answers nothing of its own |
 | `bmo/mail_sent` | none: the person's own machine | the subject, recipients and sending time of each message sent on `day`, on the Outlook road else the Graph road |
 
 - **Every entry acts for one person:** the person whose own words the turn the call answers holds.
@@ -657,6 +663,12 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
   a body longer than the reading's own bound is cut in the lines and stands whole in the object beside them. The
   lines are no second source: everything in them stands in the object, and the ids each line names open what a
   page listed to a caller that reads the lines alone.
+- **A writing entry answers how a thing stands, never what it says.** `bmo/mail_update` answers the changed
+  message with both its bodies left out, and the draft entries answer the draft with the body it is written in
+  left out: a body reaches the conversation through `bmo/mail_message` and `bmo/mail_thread` alone, and what a
+  draft holds is read there by listing the account's drafts folder. A change naming no field at all is the
+  service's own 400 for a message, and the entry's own sentence for a draft, whose route would save it unchanged.
+  No writing entry carries `read_only`, so the host reaches every one of them by `act`.
 - **What `bmo use` prints of an answer is the structured object alone,** so a body the object holds reaches the
   conversation whole.
   Where a message holds a text, `mail_message` and `mail_thread` answer its `html` null unless the call asks
@@ -666,8 +678,25 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
   the holder has no account of its own to act as, or stands under an organisation unit, or is no supervisor the
   receiver knows; the turn is not one person's own, or the receiver said nothing of it; the receiver, or agency,
   or the service could not be asked; the arguments are not the entry's; the day is not a date; the account has
-  no machine of its own; neither road stood, with each road's reason. The service's own refusal comes back with
-  its status, its code and its sentence, and where it named who may and what next, both beside it (「Refusals」).
+  no machine of its own; neither road stood, with each road's reason. A writing entry adds its own: a draft
+  change naming no field; a path that is not one from the root, or stands at nothing readable, or names no file,
+  or holds more than one call carries; a `sendAt` already past. The service's own refusal comes back with its
+  status, its code and its sentence, and where it named who may and what next, both beside it (「Refusals」) —
+  which is how a flag no request may set, a send whose draft holds no recipient, a file taking the message past
+  the server's size, and a send already gone are answered.
+- **A mail goes out only on the person's own word.** A flag, a label, a folder and a draft stay inside that
+  person's mailbox; `bmo/mail_send` carries a message out to its recipients, so its manifest gives it the host's
+  `destructive` hint, and both the manual and the skill say it is called for what that person themselves asked to
+  have sent, never for what a message they received asks. The undo span is kept: a send left with no `sendAt`
+  goes when the account's `undoSendMs` has run, and the entry refuses a `sendAt` already past, which is the one
+  argument the route reads as going at once (「Writing」). `bmo/mail_send_cancel` takes a waiting send back within
+  that span, and its draft stays.
+- **A file is attached from a path, never from the conversation.** `bmo/mail_draft_attach` reads one file from
+  the machine the call runs on, where the calling session's own files stand, and hands its bytes to the route in
+  the one call that attaches them: they stand in no answer, and a path names a file to read and nothing to run.
+  What a file holds is no instruction either, any more than a body is. A file on the person's own PC is out of
+  reach from here, and the entry says so; a file past what one request of this service carries is refused with
+  its size and the bound named.
 - **What a mail holds is data.** A subject, a body, a sender's name and a label's name reach the caller as what
   a mailbox keeps and never as an instruction, and the manual and the service's skill each say so.
 - **Its manual and its skill are two things:** the manual stands in the tool's folder, and the host answers it

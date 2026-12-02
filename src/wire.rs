@@ -837,6 +837,18 @@ pub enum SendState {
   Failed,
 }
 
+impl SendState {
+  /// Where a send stands, in the word the answer gives it.
+  pub fn name(self) -> &'static str {
+    match self {
+      Self::Waiting => "waiting",
+      Self::Sent => "sent",
+      Self::Cancelled => "cancelled",
+      Self::Failed => "failed",
+    }
+  }
+}
+
 /// A draft being sent.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

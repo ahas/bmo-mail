@@ -80,6 +80,74 @@ output = "mail_thread.output.json"
 hints = { read_only = true, open_world = true }
 capabilities = ["room.tools"]
 
+# The writing entries, each one change of one route. None carries `read_only`, so the host reaches every one by
+# `act`; a mail leaves the machine only through `mail_send`, which carries `destructive` for it.
+
+[[entry]]
+namespace = "bmo"
+name = "mail_update"
+title = "Change a message's flags, labels or folder"
+description = "Sets and takes off flags and labels on one message and moves it to another folder; answers the message as it now stands, with no body."
+manual = "manual.md"
+input = "mail_update.json"
+output = "mail_update.output.json"
+hints = { idempotent = true, open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "mail_draft"
+title = "Start a draft"
+description = "Starts a new message, an answer to one message or a forward of one and saves it in the account's drafts folder; answers the draft, with no body."
+manual = "manual.md"
+input = "mail_draft.json"
+output = "mail_draft.output.json"
+hints = { idempotent = false, open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "mail_draft_update"
+title = "Write a draft"
+description = "Writes recipients, subject, body, the attachments to keep and a receipt request into a draft, saving it again under the same id; answers the draft, with no body."
+manual = "manual.md"
+input = "mail_draft_update.json"
+output = "mail_draft_update.output.json"
+hints = { idempotent = true, open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "mail_draft_attach"
+title = "Attach a file to a draft"
+description = "Attaches to a draft a file read from a path on the machine this call runs on; answers the draft with the file among its attachments."
+manual = "manual.md"
+input = "mail_draft_attach.json"
+output = "mail_draft_attach.output.json"
+hints = { idempotent = false, open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "mail_send"
+title = "Send a draft"
+description = "Sends a draft to its recipients. The send waits for the account's undo span before it goes, so it can be taken back; answers the send's id, state and time."
+manual = "manual.md"
+input = "mail_send.json"
+output = "mail_send.output.json"
+hints = { idempotent = false, destructive = true, open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "mail_send_cancel"
+title = "Take a waiting send back"
+description = "Takes back a send that has not gone yet, leaving its draft in the drafts folder; answers the lines saying so."
+manual = "manual.md"
+input = "mail_send_cancel.json"
+hints = { idempotent = true, open_world = true }
+capabilities = ["room.tools"]
+
 [[entry]]
 namespace = "bmo"
 name = "mail_sent"

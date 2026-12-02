@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mail_update input",
+  "description": "`mail_update`: what a message's change names, beside the message it names.",
+  "type": "object",
+  "properties": {
+    "accountName": {
+      "description": "The account the message stands in, as `mail_accounts` names it.",
+      "type": "string"
+    },
+    "messageId": {
+      "description": "The message's id, as `mail_messages` gives it.",
+      "type": "string"
+    },
+    "addFlags": {
+      "description": "The flags to set, each one of `\\Seen`, `\\Flagged`, `\\Answered`, `$Forwarded`, `$Junk`, `$NotJunk` and\n`$MDNSent`. A label is not a flag: give its id to `addLabelIds`.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "removeFlags": {
+      "description": "The flags to take off, each one of the same seven.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "addLabelIds": {
+      "description": "The labels to put on, each by the id `mail_labels` gives.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "removeLabelIds": {
+      "description": "The labels to take off, each by its id.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "folderName": {
+      "description": "The folder to move the message to, as `mail_folders` names it. The answer's `id` is then the message's new\none in that folder.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "accountName",
+    "messageId"
+  ]
+}

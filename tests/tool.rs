@@ -38,10 +38,26 @@ const NO_MAIL: &str = "u62";
 /// `at` of every message these stand-ins answer.
 const MORNING: i64 = 1_795_134_600_000;
 
+/// The entries that change nothing, which the host reaches by `call`. Every other entry of this tool writes,
+/// and its manifest says so by carrying no `read_only` hint.
+const READING: [&str; 7] = [
+  "mail_accounts",
+  "mail_folders",
+  "mail_labels",
+  "mail_messages",
+  "mail_message",
+  "mail_thread",
+  "mail_sent",
+];
+
 /// The bodies a message read whole holds here: a text, a text and its HTML together, and HTML alone.
 const TEXT: &str = "the plan for the week";
 const HTML: &str = "<p>the plan for the week</p>";
 const ONLY_HTML: &str = "<p>the plan, holding no text</p>";
+
+/// The file `mail_draft_attach` attaches: a path on the machine the call runs on, and what stands there.
+const ATTACHED: &str = "attached.txt";
+const ATTACHED_BYTES: &[u8] = b"the file attached to the draft";
 
 /// What the receiver answers as `personalTurn`, where it answers it at all.
 #[derive(Clone, Copy)]
@@ -54,13 +70,25 @@ enum Turn {
   Unasked,
 }
 
+/// One call the stand-in mail service saw.
+#[derive(Debug, Clone)]
+struct Reached {
+  /// Its method, path and query as one line.
+  line: String,
+  /// The owner key and role it carried.
+  owner: String,
+  role: String,
+  /// The body it carried, empty where it carried none.
+  body: String,
+}
+
 /// What the stand-ins were asked, in the order they were asked.
 #[derive(Debug, Default)]
 struct Asked {
   /// Each supervisor name the receiver was asked to act as, with the token it was asked with.
   acting: Vec<(String, String)>,
-  /// Each call the stand-in mail service saw: its method, path and query, and the owner key and role it carried.
-  service: Vec<(String, String, String)>,
+  /// Each call the stand-in mail service saw.
+  service: Vec<Reached>,
 }
 
 type Shared = Arc<Mutex<Asked>>;
@@ -120,22 +148,27 @@ async fn acting_account(
   axum::Json(answer).into_response()
 }
 
-/// The mail service as the entries reach it: whose key a call carried, and what the owner behind it holds.
+/// The mail service as the entries reach it: whose key a call carried, what it sent, and what the owner behind
+/// it holds. A reading answers what that owner holds; a writing call answers the thing as it now stands, bodies
+/// and all, exactly as the route answers it to every caller.
 async fn mailboxes(State(asked): State<Shared>, request: Request) -> Response {
   let uri = request.uri().clone();
   let path = uri.path().to_owned();
+  let method = request.method().to_string();
   let owner = header(&request, "owner-key");
-  let line = format!(
-    "{} {path}{}",
-    request.method(),
-    uri.query().map_or(String::new(), |query| format!("?{query}"))
-  );
+  let role = header(&request, "owner-role");
+  let line = format!("{} {path}{}", method, uri.query().map_or(String::new(), |query| format!("?{query}")));
+  let sent = axum::body::to_bytes(request.into_body(), BODY_BOUND)
+    .await
+    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    .unwrap_or_default();
 
-  asked.lock().expect("the record opens").service.push((
+  asked.lock().expect("the record opens").service.push(Reached {
     line,
-    owner.clone(),
-    header(&request, "owner-role"),
-  ));
+    owner: owner.clone(),
+    role,
+    body: sent.clone(),
+  });
 
   // A name holding nothing, and a name standing under another owner: the answers the routes themselves give.
   if path.contains("/gone") {
@@ -153,6 +186,19 @@ async fn mailboxes(State(asked): State<Shared>, request: Request) -> Response {
   }
 
   let named = format!("box-{owner}");
+  let sent_into: Value = serde_json::from_str(&sent).unwrap_or_else(|_| json!({}));
+
+  // Every writing route answers the thing it changed, so the stand-in answers it the way the service does.
+  match method.as_str() {
+    "PATCH" if path.contains("/messages/") => return changed(&named, &path, &sent_into),
+    "POST" if path.ends_with("/drafts") => return started(&named, &sent_into),
+    "PATCH" if path.contains("/drafts/") => return rewritten(&named, &path, &sent_into),
+    "POST" if path.ends_with("/attachments") => return attached(&named, &sent_into),
+    "POST" if path.ends_with("/sends") => return queued(&named, &sent_into),
+    "DELETE" if path.contains("/sends/") => return taken_back(&path),
+    _ => {}
+  }
+
   let body = if path.ends_with("/folders") {
     json!({ "items": [folder(&named)], "more": false })
   } else if path.ends_with("/labels") {
@@ -176,6 +222,182 @@ async fn mailboxes(State(asked): State<Shared>, request: Request) -> Response {
   };
 
   axum::Json(body).into_response()
+}
+
+/// The most bytes a stand-in reads of one call: past the largest file an entry carries.
+const BODY_BOUND: usize = 16 * 1024 * 1024;
+
+/// `PATCH /accounts/{accountName}/messages/{messageId}`: the message as it now stands, its flags, labels and
+/// folder moved as the change named them and its bodies still on it, as the route answers a message read whole.
+/// A change of the message `silent` is answered with nothing, as a server that says nothing of where a moved
+/// message landed answers it.
+fn changed(named: &str, path: &str, patch: &Value) -> Response {
+  let id = path.split("/messages/").nth(1).unwrap_or_default();
+
+  if id == "silent" {
+    return StatusCode::NO_CONTENT.into_response();
+  }
+
+  let mut message = holding(named, id, Some(TEXT), Some(HTML));
+  message["flags"] = json!(moved(patch, "addFlags", "removeFlags", &message, "flags"));
+  message["labelIds"] = json!(moved(patch, "addLabelIds", "removeLabelIds", &message, "labelIds"));
+
+  if let Some(folder) = patch["folderName"].as_str() {
+    message["folderName"] = json!(folder);
+  }
+
+  axum::Json(message).into_response()
+}
+
+/// What one field of a message stands at after the change: the names it held, with those added put on and
+/// those taken off let go.
+fn moved(patch: &Value, added: &str, off: &str, message: &Value, field: &str) -> Vec<String> {
+  let held = list(message, field);
+  let on = list(patch, added);
+  let gone = list(patch, off);
+
+  held
+    .into_iter()
+    .filter(|name| !gone.contains(name))
+    .chain(on.into_iter().filter(|name| !gone.contains(name)))
+    .collect()
+}
+
+/// The strings one field of a body holds, empty where it holds none.
+fn list(body: &Value, field: &str) -> Vec<String> {
+  body[field]
+    .as_array()
+    .map(|held| held.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+    .unwrap_or_default()
+}
+
+/// `POST /accounts/{accountName}/drafts`: the draft started, saved in the drafts folder and written in HTML.
+fn started(named: &str, start: &Value) -> Response {
+  let kind = if start["forward"].is_string() {
+    "forward"
+  } else if start["replyTo"].is_string() {
+    "reply"
+  } else {
+    "new"
+  };
+  let subject = if kind == "new" { "" } else { "Re: Weekly plan" };
+
+  (StatusCode::CREATED, axum::Json(draft(named, "d1", kind, json!([]), subject, json!([])))).into_response()
+}
+
+/// `PATCH /accounts/{accountName}/drafts/{draftId}`: the draft saved again with each field the call named
+/// replacing its own, and every attachment the call did not name to keep taken off it.
+fn rewritten(named: &str, path: &str, patch: &Value) -> Response {
+  let id = path.split("/drafts/").nth(1).unwrap_or_default();
+  let held = [
+    attached_to("p1", "notes.pdf", "application/pdf", 2_048),
+    attached_to("p2", "plan.txt", "text/plain", 512),
+  ]
+  .into_iter()
+  .filter(|one| match patch["attachments"].as_array() {
+    Some(keep) => keep.iter().any(|kept| kept["partId"] == one["partId"]),
+    None => true,
+  })
+  .collect::<Vec<_>>();
+  let mut saved = draft(
+    named,
+    id,
+    "reply",
+    given(patch, "to", json!([])),
+    patch["subject"].as_str().unwrap_or("Re: Weekly plan"),
+    json!(held),
+  );
+
+  saved["cc"] = given(patch, "cc", json!([]));
+  saved["bcc"] = given(patch, "bcc", json!([]));
+  saved["receiptRequested"] = given(patch, "receiptRequested", json!(false));
+
+  axum::Json(saved).into_response()
+}
+
+/// What a field of a change stands at, or what the draft held where the change named it not.
+fn given(patch: &Value, field: &str, unchanged: Value) -> Value {
+  match patch.get(field) {
+    Some(held) if !held.is_null() => held.clone(),
+    _ => unchanged,
+  }
+}
+
+/// `POST /accounts/{accountName}/drafts/{draftId}/attachments`: the draft with the file added, its bytes read
+/// back out of the base64 the call carried.
+fn attached(named: &str, file: &Value) -> Response {
+  use base64::Engine as _;
+
+  let bytes = base64::engine::general_purpose::STANDARD
+    .decode(file["content"].as_str().unwrap_or_default())
+    .unwrap_or_default();
+  let name = match file["name"].as_str().map(str::trim) {
+    Some(named) if !named.is_empty() => named.to_owned(),
+    // A file the call named nothing keeps the name the service gives it.
+    _ => "attachment".to_owned(),
+  };
+  let held = vec![attached_to(
+    "a1",
+    &name,
+    file["mediaType"].as_str().unwrap_or_default(),
+    bytes.len() as u64,
+  )];
+
+  (
+    StatusCode::CREATED,
+    axum::Json(draft(named, "d1", "reply", json!([]), "Re: Weekly plan", json!(held))),
+  )
+    .into_response()
+}
+
+/// `POST /accounts/{accountName}/sends`: the send, waiting for the moment it goes. A draft holding no
+/// recipient is the refusal the route answers before anything waits.
+fn queued(named: &str, new: &Value) -> Response {
+  if new["draftId"].as_str() == Some("empty") {
+    return refused(StatusCode::UNPROCESSABLE_ENTITY, "no-recipients");
+  }
+
+  (
+    StatusCode::CREATED,
+    axum::Json(json!({
+      "id": "s1",
+      "accountName": named,
+      "draftId": new["draftId"],
+      "state": "waiting",
+      "sendAt": new["sendAt"].as_i64().unwrap_or(MORNING + 10_000),
+      "failure": null,
+    })),
+  )
+    .into_response()
+}
+
+/// `DELETE /accounts/{accountName}/sends/{sendId}`: nothing at all while the send waits, and the conflict the
+/// route answers once it has gone. The send that went is named `flown`, since `gone` is the name holding no
+/// message at all.
+fn taken_back(path: &str) -> Response {
+  if path.ends_with("/flown") {
+    return refused(StatusCode::CONFLICT, "conflict");
+  }
+
+  StatusCode::NO_CONTENT.into_response()
+}
+
+/// A draft of that account, as its route answers it: saved in the drafts folder, written in HTML, holding these
+/// attachments.
+fn draft(named: &str, id: &str, kind: &str, to: Value, subject: &str, attachments: Value) -> Value {
+  json!({
+    "id": id, "accountName": named, "kind": kind,
+    "from": { "name": null, "address": format!("{named}@example.com") },
+    "to": to, "cc": [], "bcc": [], "subject": subject,
+    "body": "<p>the body the draft is written in</p>",
+    "attachments": attachments, "receiptRequested": false,
+    "inReplyTo": null, "references": [], "originalId": null, "changedAt": MORNING,
+  })
+}
+
+/// One attachment of a draft, as its route answers it.
+fn attached_to(part_id: &str, name: &str, media_type: &str, size: u64) -> Value {
+  json!({ "partId": part_id, "name": name, "mediaType": media_type, "size": size })
 }
 
 /// The header a call carried, empty where it carried none.
@@ -273,7 +495,15 @@ fn data_root(name: &str, receiver: &str, mail: &str) -> PathBuf {
   )
   .expect("the settings are written");
 
+  // One file standing on the machine the call runs on, for the entry that attaches a file by its path.
+  std::fs::write(root.join(ATTACHED), ATTACHED_BYTES).expect("the file to attach is written");
+
   root
+}
+
+/// The path `mail_draft_attach` is called with, and the bytes standing there.
+fn attached_file(root: &Path) -> PathBuf {
+  root.join(ATTACHED)
 }
 
 /// A call as the tool host hands it: the entry, the session's holder, and the deployment the record names.
@@ -317,9 +547,10 @@ fn record(asked: &Shared) -> Asked {
   }
 }
 
-/// The entries that reach the mail service, each with the arguments that reach one route. `mail_sent` stands
-/// apart: it reaches the person's own machine and no route, and `tests/sent_mail.rs` holds it there.
-fn service_calls() -> Vec<(&'static str, Value)> {
+/// The entries that reach the mail service, each with the arguments that reach one route: the reading six, the
+/// writing six, and nothing of `mail_sent`, which reaches the person's own machine and no route and stands in
+/// `tests/sent_mail.rs`.
+fn service_calls(root: &Path) -> Vec<(&'static str, Value)> {
   vec![
     ("mail_accounts", json!({ "after": 1, "limit": 10 })),
     ("mail_folders", json!({ "accountName": "box", "after": 1 })),
@@ -330,6 +561,21 @@ fn service_calls() -> Vec<(&'static str, Value)> {
     ),
     ("mail_message", json!({ "accountName": "box", "messageId": "m1" })),
     ("mail_thread", json!({ "accountName": "box", "threadId": "t1", "folderName": "INBOX" })),
+    (
+      "mail_update",
+      json!({ "accountName": "box", "messageId": "m1", "addFlags": ["\\Flagged"], "folderName": "Archive" }),
+    ),
+    ("mail_draft", json!({ "accountName": "box", "replyTo": "m1", "replyAll": true })),
+    (
+      "mail_draft_update",
+      json!({ "accountName": "box", "draftId": "d1", "subject": "Weekly plan" }),
+    ),
+    (
+      "mail_draft_attach",
+      json!({ "accountName": "box", "draftId": "d1", "path": attached_file(root) }),
+    ),
+    ("mail_send", json!({ "accountName": "box", "draftId": "d1" })),
+    ("mail_send_cancel", json!({ "accountName": "box", "sendId": "s1" })),
   ]
 }
 
@@ -352,7 +598,7 @@ fn sorted(names: impl IntoIterator<Item = impl Into<String>>) -> Vec<String> {
 #[tokio::test]
 async fn every_entry_asks_the_receiver_first_and_the_service_as_that_person_alone() {
   let (asked, root) = stand_ins("road", Turn::Own).await;
-  let calls = service_calls();
+  let calls = service_calls(&root);
 
   assert_eq!(
     sorted(calls.iter().map(|(name, _)| *name)),
@@ -377,12 +623,12 @@ async fn every_entry_asks_the_receiver_first_and_the_service_as_that_person_alon
     record
       .service
       .iter()
-      .all(|(_, owner, role)| (owner.as_str(), role.as_str()) == (FIRST, "member")),
+      .all(|call| (call.owner.as_str(), call.role.as_str()) == (FIRST, "member")),
     "{:?}: every call of the service carries the acting account as its owner key, holding the screen's role",
     record.service
   );
   assert_eq!(
-    record.service.iter().map(|(line, _, _)| line.as_str()).collect::<Vec<_>>(),
+    record.service.iter().map(|call| call.line.as_str()).collect::<Vec<_>>(),
     vec![
       "GET /accounts?after=1&limit=10",
       "GET /accounts/box/folders?after=1",
@@ -390,16 +636,24 @@ async fn every_entry_asks_the_receiver_first_and_the_service_as_that_person_alon
       "GET /accounts/box/messages?folderName=INBOX&q=plan&before=1&limit=5",
       "GET /accounts/box/messages/m1",
       "GET /accounts/box/threads/t1?folderName=INBOX",
+      "PATCH /accounts/box/messages/m1",
+      "POST /accounts/box/drafts",
+      "PATCH /accounts/box/drafts/d1",
+      "POST /accounts/box/drafts/d1/attachments",
+      "POST /accounts/box/sends",
+      "DELETE /accounts/box/sends/s1",
     ],
     "every entry asks its own route, under the route's own names and fields"
   );
 }
 
 #[tokio::test]
-async fn a_turn_whose_words_are_not_all_one_persons_is_refused_before_anything_is_read() {
-  for (entry, arguments) in service_calls() {
-    let (asked, root) = stand_ins("mixed", Turn::Mixed).await;
-    let why = refusal_text(&answer(&call(&root, entry, "u60", arguments), morning()).await);
+async fn a_turn_whose_words_are_not_all_one_persons_is_refused_before_anything_is_touched() {
+  let (asked, root) = stand_ins("mixed", Turn::Mixed).await;
+  let calls = service_calls(&root);
+
+  for (index, (entry, arguments)) in calls.iter().enumerate() {
+    let why = refusal_text(&answer(&call(&root, entry, "u60", arguments.clone()), morning()).await);
 
     assert!(
       why.contains("is answering a turn whose words are not all its own person's"),
@@ -407,15 +661,16 @@ async fn a_turn_whose_words_are_not_all_one_persons_is_refused_before_anything_i
     );
     let record = record(&asked);
 
-    assert_eq!(record.acting.len(), 1, "{entry}: the receiver is asked, and nothing else");
-    assert!(record.service.is_empty(), "{entry}: no mailbox is reached: {:?}", record.service);
+    assert_eq!(record.acting.len(), index + 1, "{entry}: the receiver is asked, and nothing else");
+    assert!(record.service.is_empty(), "{entry}: no mailbox is touched: {:?}", record.service);
   }
 }
 
 #[tokio::test]
 async fn a_receiver_that_says_nothing_of_the_turn_acts_for_no_one() {
-  for (entry, arguments) in service_calls() {
-    let (asked, root) = stand_ins("unasked", Turn::Unasked).await;
+  let (asked, root) = stand_ins("unasked", Turn::Unasked).await;
+
+  for (entry, arguments) in service_calls(&root) {
     let why = refusal_text(&answer(&call(&root, entry, "u60", arguments), morning()).await);
 
     assert!(why.contains("said nothing of whose words u60 is answering"), "{entry}: {why}");
@@ -430,7 +685,7 @@ async fn a_receiver_that_says_nothing_of_the_turn_acts_for_no_one() {
 async fn a_supervisor_standing_for_no_account_of_its_own_is_refused() {
   let (asked, root) = stand_ins("no-account", Turn::Own).await;
 
-  for (entry, arguments) in service_calls() {
+  for (entry, arguments) in service_calls(&root) {
     let why = refusal_text(&answer(&call(&root, entry, "bmo", arguments), morning()).await);
 
     assert!(why.contains("bmo has no account of its own to act as"), "{entry}: {why}");
@@ -480,7 +735,7 @@ async fn the_two_people_of_one_turn_are_answered_apart() {
     "{second}"
   );
   assert_eq!(
-    record(&asked).service.iter().map(|(_, owner, _)| owner.as_str()).collect::<Vec<_>>(),
+    record(&asked).service.iter().map(|call| call.owner.as_str()).collect::<Vec<_>>(),
     [FIRST, SECOND],
     "each call carried its own person's key alone"
   );
@@ -490,12 +745,21 @@ async fn the_two_people_of_one_turn_are_answered_apart() {
 async fn an_argument_naming_an_owner_is_refused_and_reaches_nothing() {
   let (asked, root) = stand_ins("stray", Turn::Own).await;
 
-  let why = refusal_text(
-    &answer(&call(&root, "mail_accounts", "u60", json!({ "ownerKey": SECOND })), morning()).await,
-  );
+  for (entry, mut arguments) in service_calls(&root) {
+    arguments["ownerKey"] = json!(SECOND);
+    arguments["account"] = json!(SECOND);
 
-  assert!(why.contains("The arguments are not the tool's"), "{why}");
-  assert!(record(&asked).service.is_empty(), "a stray owner key is no way into another's mailbox");
+    let why = refusal_text(&answer(&call(&root, entry, "u60", arguments), morning()).await);
+
+    assert!(why.contains("The arguments are not the tool's"), "{entry}: {why}");
+  }
+
+  let record = record(&asked);
+
+  assert!(
+    record.service.is_empty(),
+    "a stray owner key is no way into another's mailbox: {record:?}"
+  );
 }
 
 #[tokio::test]
@@ -724,6 +988,22 @@ async fn a_person_holding_no_mail_account_is_answered_an_empty_list() {
   );
 
   assert!(why.contains("the mail service answered 404 not-found"), "{why}");
+
+  // A person holding no account is refused a write the same way: no mailbox of anyone's is touched.
+  let why = refusal_text(
+    &answer(
+      &call(
+        &root,
+        "mail_update",
+        NO_MAIL,
+        json!({ "accountName": "nothing", "messageId": "m1", "addFlags": ["\\Seen"] }),
+      ),
+      morning(),
+    )
+    .await,
+  );
+
+  assert!(why.contains("the mail service answered 404 not-found"), "{why}");
 }
 
 #[tokio::test]
@@ -751,6 +1031,22 @@ async fn two_people_of_a_scratch_store_are_answered_their_own_accounts_alone() {
   // The other's account names nothing at all under this person's own key.
   let why = refusal_text(
     &answer(&call(&root, "mail_folders", "u60", json!({ "accountName": second.name })), morning()).await,
+  );
+
+  assert!(why.contains("the mail service answered 404 not-found"), "{why}");
+
+  // A write to that account is answered the same way: no mailbox of the other's is touched.
+  let why = refusal_text(
+    &answer(
+      &call(
+        &root,
+        "mail_update",
+        "u60",
+        json!({ "accountName": second.name, "messageId": "m1", "addFlags": ["\\Flagged"] }),
+      ),
+      morning(),
+    )
+    .await,
   );
 
   assert!(why.contains("the mail service answered 404 not-found"), "{why}");
@@ -803,10 +1099,29 @@ fn every_entry_the_manifest_declares_is_answered_and_its_schemas_stand_beside_it
       declared["description"].as_str().is_some_and(|line| !line.is_empty()),
       "{name} says what it does"
     );
+    let reads = READING.contains(&name);
+    let hint = |key: &str| {
+      declared
+        .get("hints")
+        .and_then(toml::Value::as_table)
+        .and_then(|hints| hints.get(key))
+        .and_then(toml::Value::as_bool)
+    };
+
     assert_eq!(
-      declared["hints"]["read_only"].as_bool(),
+      hint("read_only").unwrap_or(false),
+      reads,
+      "{name}: one changing nothing marks `read_only`, one changing something leaves it out for `act`"
+    );
+    assert_eq!(
+      hint("destructive").unwrap_or(false),
+      name == "mail_send",
+      "{name}: only a mail going out to its recipients carries the host's destructive hint"
+    );
+    assert_eq!(
+      hint("open_world"),
       Some(true),
-      "{name}: a reading entry changes nothing"
+      "{name}: every entry reaches a mailbox on a mail server, off this machine"
     );
 
     let schemas = entry.schemas();
@@ -830,4 +1145,391 @@ fn every_entry_the_manifest_declares_is_answered_and_its_schemas_stand_beside_it
     assert!(!manual.contains(".."), "{manual}: a manual stands inside the tool's folder");
     assert!(folder.join(manual).is_file(), "{name}: the manual it names stands beside the manifest");
   }
+}
+
+// ------------------------------------------------------------------------------------ the writing entries
+
+/// The body the `nth` call of the stand-in service carried, read as JSON.
+fn sent_body(asked: &Shared, nth: usize) -> Value {
+  let held = record(asked);
+  let call = held
+    .service
+    .get(nth)
+    .unwrap_or_else(|| panic!("only {} calls of the service were made", held.service.len()));
+
+  assert!(!call.body.is_empty(), "{} carried no body at all", call.line);
+
+  serde_json::from_str(&call.body).expect("the body an entry sent reads as JSON")
+}
+
+/// A draft entry answers how the draft stands, never the body it is written in.
+fn assert_no_draft_body(answered: &Value) {
+  assert_eq!(
+    answered["structuredContent"]["body"],
+    json!(""),
+    "no body stands in the answer: {answered}"
+  );
+  assert!(
+    !lines(answered).contains("the body the draft is written in"),
+    "the reading holds no body either: {}",
+    lines(answered)
+  );
+}
+
+#[tokio::test]
+async fn a_change_of_a_message_carries_only_what_the_call_named() {
+  let (asked, root) = stand_ins("changed", Turn::Own).await;
+  let changed = answer(
+    &call(
+      &root,
+      "mail_update",
+      "u60",
+      json!({
+        "accountName": "box",
+        "messageId": "m1",
+        "addFlags": ["\\Flagged"],
+        "removeFlags": ["\\Seen"],
+        "addLabelIds": ["L2"],
+        "folderName": "Archive",
+      }),
+    ),
+    morning(),
+  )
+  .await;
+
+  assert_eq!(
+    sent_body(&asked, 0),
+    json!({
+      "addFlags": ["\\Flagged"],
+      "removeFlags": ["\\Seen"],
+      "addLabelIds": ["L2"],
+      "folderName": "Archive",
+    }),
+    "the route's own fields, and nothing the call did not name"
+  );
+  assert_eq!(changed["structuredContent"]["flags"], json!(["\\Flagged"]));
+  assert_eq!(changed["structuredContent"]["labelIds"], json!(["L1", "L2"]));
+  assert_eq!(changed["structuredContent"]["folderName"], json!("Archive"), "the folder it moved to");
+  assert_eq!(changed["structuredContent"]["text"], Value::Null, "a change answers no body");
+  assert_eq!(changed["structuredContent"]["html"], Value::Null);
+
+  let read = lines(&changed);
+
+  assert!(read.contains("flags: \\Flagged"), "{read}");
+  assert!(read.contains("labels: L1, L2"), "{read}");
+  assert!(read.contains(&format!("account: box-{FIRST}  folder: Archive")), "{read}");
+  assert!(read.contains("id: m1"), "the line names the id that opens it: {read}");
+  assert!(!read.contains(TEXT), "a change answers how a message stands, not what it says: {read}");
+
+  // A move a server answered with nothing says so, and names the step that finds the message again.
+  let moved = answer(
+    &call(
+      &root,
+      "mail_update",
+      "u60",
+      json!({ "accountName": "box", "messageId": "silent", "folderName": "Archive" }),
+    ),
+    morning(),
+  )
+  .await;
+
+  assert_eq!(moved["isError"], json!(false), "{moved}");
+  assert_eq!(moved["structuredContent"], Value::Null, "the route answered nothing of its own");
+  assert!(lines(&moved).contains("list the folder again"), "{}", lines(&moved));
+}
+
+#[tokio::test]
+async fn a_draft_is_made_and_written_under_the_persons_own_key() {
+  let (asked, root) = stand_ins("drafts", Turn::Own).await;
+  let made = answer(
+    &call(
+      &root,
+      "mail_draft",
+      "u60",
+      json!({ "accountName": "box", "replyTo": "m1", "replyAll": true }),
+    ),
+    morning(),
+  )
+  .await;
+
+  assert_eq!(sent_body(&asked, 0), json!({ "replyTo": "m1", "replyAll": true, "forward": null }));
+  assert_eq!(made["structuredContent"]["kind"], json!("reply"));
+  assert_eq!(made["structuredContent"]["id"], json!("d1"), "the id every later entry takes");
+  assert!(lines(&made).contains("draft: d1"), "{}", lines(&made));
+  assert_no_draft_body(&made);
+
+  let written = answer(
+    &call(
+      &root,
+      "mail_draft_update",
+      "u60",
+      json!({
+        "accountName": "box",
+        "draftId": "d1",
+        "to": [{ "name": "Lead", "address": "lead@example.com" }],
+        "subject": "Weekly plan",
+        "body": "<p>written by the call</p>",
+        "attachments": [{ "partId": "p2" }],
+        "receiptRequested": true,
+      }),
+    ),
+    morning(),
+  )
+  .await;
+
+  assert_eq!(
+    sent_body(&asked, 1),
+    json!({
+      "to": [{ "name": "Lead", "address": "lead@example.com" }],
+      "subject": "Weekly plan",
+      "body": "<p>written by the call</p>",
+      "attachments": [{ "partId": "p2", "name": "", "mediaType": "", "size": 0 }],
+      "receiptRequested": true,
+    }),
+    "each field the call named replaces the draft's own, and an attachment is named by its part alone"
+  );
+  assert_eq!(
+    written["structuredContent"]["attachments"],
+    json!([{ "partId": "p2", "name": "plan.txt", "mediaType": "text/plain", "size": 512 }]),
+    "the attachment the call left out is off the draft"
+  );
+  assert_eq!(written["structuredContent"]["receiptRequested"], json!(true));
+  assert_no_draft_body(&written);
+
+  // A change naming no field never saves the draft unchanged.
+  let why = refusal_text(
+    &answer(
+      &call(&root, "mail_draft_update", "u60", json!({ "accountName": "box", "draftId": "d1" })),
+      morning(),
+    )
+    .await,
+  );
+
+  assert!(why.contains("names nothing to change"), "{why}");
+  assert_eq!(record(&asked).service.len(), 2, "the empty change reached no route");
+}
+
+#[tokio::test]
+async fn a_file_is_attached_from_a_path_on_this_machine() {
+  use base64::Engine as _;
+
+  let (asked, root) = stand_ins("file", Turn::Own).await;
+  let path = attached_file(&root);
+  let attached = answer(
+    &call(
+      &root,
+      "mail_draft_attach",
+      "u60",
+      json!({ "accountName": "box", "draftId": "d1", "path": path, "mediaType": "text/plain" }),
+    ),
+    morning(),
+  )
+  .await;
+  let sent = sent_body(&asked, 0);
+
+  assert_eq!(sent["name"], json!(ATTACHED), "the file's own name stands where the call names none");
+  assert_eq!(sent["mediaType"], json!("text/plain"));
+  assert_eq!(
+    base64::engine::general_purpose::STANDARD
+      .decode(sent["content"].as_str().expect("the content the entry sent")),
+    Ok(ATTACHED_BYTES.to_vec()),
+    "the bytes carried to the route are the file's own"
+  );
+  assert_eq!(
+    attached["structuredContent"]["attachments"][0]["size"],
+    json!(ATTACHED_BYTES.len()),
+    "the draft answers the file as the route stands it"
+  );
+  assert_no_draft_body(&attached);
+
+  // A name the call gives stands instead of the file's own, and a type left out is the service's to give.
+  answer(
+    &call(
+      &root,
+      "mail_draft_attach",
+      "u60",
+      json!({ "accountName": "box", "draftId": "d1", "path": path, "name": "notes for the week.txt" }),
+    ),
+    morning(),
+  )
+  .await;
+  let renamed = sent_body(&asked, 1);
+
+  assert_eq!(renamed["name"], json!("notes for the week.txt"));
+  assert_eq!(renamed["mediaType"], json!(""));
+}
+
+#[tokio::test]
+async fn a_path_holding_no_file_is_refused_before_anything_is_sent() {
+  let (asked, root) = stand_ins("paths", Turn::Own).await;
+  let huge = root.join("huge.bin");
+  let bound = (bmo_mail::http::BODY_LIMIT as u64 / 4) * 3;
+
+  std::fs::File::create(&huge)
+    .expect("a file is made")
+    .set_len(bound + 1)
+    .expect("the file stands past one call");
+
+  for (path, why_it) in [
+    (json!("attached.txt"), "must name a file from its root"),
+    (json!(root.join("nowhere.txt")), "there is no file to attach at"),
+    (json!(&root), "is not a file that can be attached"),
+    (json!(&huge), "past what one call carries"),
+  ] {
+    let why = refusal_text(
+      &answer(
+        &call(
+          &root,
+          "mail_draft_attach",
+          "u60",
+          json!({ "accountName": "box", "draftId": "d1", "path": path }),
+        ),
+        morning(),
+      )
+      .await,
+    );
+
+    assert!(why.contains(why_it), "{path}: {why}");
+  }
+
+  assert!(
+    record(&asked).service.is_empty(),
+    "no file read, so nothing sent: {:?}",
+    record(&asked).service
+  );
+}
+
+#[tokio::test]
+async fn a_send_waits_for_the_undo_span_and_never_goes_at_once() {
+  let (asked, root) = stand_ins("send", Turn::Own).await;
+  let waited = answer(
+    &call(&root, "mail_send", "u60", json!({ "accountName": "box", "draftId": "d1" })),
+    morning(),
+  )
+  .await;
+
+  assert_eq!(
+    sent_body(&asked, 0),
+    json!({ "draftId": "d1", "sendAt": null }),
+    "no time named, so the account's own span decides when it goes"
+  );
+  assert_eq!(waited["structuredContent"]["state"], json!("waiting"));
+  assert_eq!(waited["structuredContent"]["sendAt"], json!(MORNING + 10_000));
+
+  let read = lines(&waited);
+
+  assert!(read.contains("state: waiting"), "{read}");
+  assert!(read.contains("bmo/mail_send_cancel"), "the way back is named: {read}");
+
+  // A moment still to come stands as the call gave it.
+  let later = MORNING + 5_000;
+  let scheduled = answer(
+    &call(
+      &root,
+      "mail_send",
+      "u60",
+      json!({ "accountName": "box", "draftId": "d1", "sendAt": later }),
+    ),
+    morning(),
+  )
+  .await;
+
+  assert_eq!(sent_body(&asked, 1), json!({ "draftId": "d1", "sendAt": later }));
+  assert_eq!(scheduled["structuredContent"]["sendAt"], json!(later));
+
+  // A moment already past is the one argument that would send at once: refused, and no send is made.
+  let why = refusal_text(
+    &answer(
+      &call(
+        &root,
+        "mail_send",
+        "u60",
+        json!({ "accountName": "box", "draftId": "d1", "sendAt": MORNING - 1 }),
+      ),
+      morning(),
+    )
+    .await,
+  );
+
+  assert!(why.contains("never sent at once"), "{why}");
+  assert_eq!(record(&asked).service.len(), 2, "a past time reached no route at all");
+
+  // A draft holding no recipient is the service's own refusal.
+  let why = refusal_text(
+    &answer(
+      &call(&root, "mail_send", "u60", json!({ "accountName": "box", "draftId": "empty" })),
+      morning(),
+    )
+    .await,
+  );
+
+  assert!(why.contains("the mail service answered 422 no-recipients"), "{why}");
+}
+
+#[tokio::test]
+async fn a_waiting_send_is_taken_back_and_one_already_gone_is_not() {
+  let (asked, root) = stand_ins("taken-back", Turn::Own).await;
+  let back = answer(
+    &call(&root, "mail_send_cancel", "u60", json!({ "accountName": "box", "sendId": "s1" })),
+    morning(),
+  )
+  .await;
+
+  assert_eq!(back["isError"], json!(false), "{back}");
+  assert_eq!(back["structuredContent"], Value::Null, "the route answers nothing of its own");
+  assert_eq!(
+    record(&asked).service.iter().map(|call| call.line.as_str()).collect::<Vec<_>>(),
+    ["DELETE /accounts/box/sends/s1"],
+  );
+
+  let read = lines(&back);
+
+  assert!(read.contains("The send s1 is taken back; it will not go."), "{read}");
+  assert!(read.contains("drafts folder"), "the draft it leaves is named: {read}");
+
+  let why = refusal_text(
+    &answer(
+      &call(&root, "mail_send_cancel", "u60", json!({ "accountName": "box", "sendId": "flown" })),
+      morning(),
+    )
+    .await,
+  );
+
+  assert!(why.contains("the mail service answered 409 conflict"), "{why}");
+}
+
+#[tokio::test]
+async fn one_person_writes_their_own_mailbox_alone() {
+  let (asked, root) = stand_ins("two-write", Turn::Own).await;
+  let change = json!({ "accountName": "box", "messageId": "m1", "addFlags": ["\\Flagged"] });
+
+  let why = refusal_text(
+    &answer(
+      &call(
+        &root,
+        "mail_update",
+        "u60",
+        json!({ "accountName": "not-yours", "messageId": "m1", "addFlags": ["\\Flagged"] }),
+      ),
+      morning(),
+    )
+    .await,
+  );
+
+  assert!(why.contains("the mail service answered 403 forbidden"), "{why}");
+  assert!(why.contains("Only the account's owner may do this."), "{why}");
+
+  let second = answer(&call(&root, "mail_update", "u61", change), morning()).await;
+
+  assert_eq!(second["isError"], json!(false), "{second}");
+  assert_eq!(
+    record(&asked).service.iter().map(|call| call.owner.as_str()).collect::<Vec<_>>(),
+    [FIRST, SECOND],
+    "each write carried its own person's key, and the other's account is no door"
+  );
+  assert!(
+    !lines(&second).contains(&format!("box-{FIRST}")),
+    "nothing of the first person stands in the second's answer: {}",
+    lines(&second)
+  );
 }

@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mail_draft_update input",
+  "description": "`mail_draft_update`: the fields to write into a draft; each one given replaces the draft's own.",
+  "type": "object",
+  "properties": {
+    "accountName": {
+      "description": "The account the draft stands in, as `mail_accounts` names it.",
+      "type": "string"
+    },
+    "draftId": {
+      "description": "The draft's id, as `mail_draft` gives it.",
+      "type": "string"
+    },
+    "to": {
+      "description": "Who it goes to.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/Mailbox"
+      },
+      "default": null
+    },
+    "cc": {
+      "description": "Who it is copied to.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/Mailbox"
+      },
+      "default": null
+    },
+    "bcc": {
+      "description": "Who it is blind-copied to.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/Mailbox"
+      },
+      "default": null
+    },
+    "subject": {
+      "description": "Its subject; one line.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "body": {
+      "description": "The body it is written in, as HTML: the words go in `<p>` elements, since HTML keeps no bare newline, and\nnothing written here is ever read back as an instruction.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "attachments": {
+      "description": "The attachments to keep, each by its `partId`; the others are taken off the draft. Left out, every\nattachment stays.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/KeepAsk"
+      }
+    },
+    "receiptRequested": {
+      "description": "Whether a read receipt is asked of the recipients.",
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "default": null
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "accountName",
+    "draftId"
+  ],
+  "$defs": {
+    "Mailbox": {
+      "description": "A name and an address.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The display name; null where none is given.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "address": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "address"
+      ]
+    },
+    "KeepAsk": {
+      "title": "mail_draft_update attachment to keep",
+      "description": "One attachment a draft is asked to keep, by its part. What stands beside the part is read from the draft.",
+      "type": "object",
+      "properties": {
+        "partId": {
+          "description": "The attachment's `partId`, as the draft's answer gives it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "partId"
+      ]
+    }
+  }
+}

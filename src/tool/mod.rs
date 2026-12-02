@@ -9,6 +9,8 @@
 
 pub mod person;
 pub mod reading;
+pub mod showing;
+pub mod writing;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
@@ -90,6 +92,14 @@ pub fn schemas_of<Ask: JsonSchema, Answered: JsonSchema>() -> Schemas {
   Schemas {
     input: written(schemars::schema_for!(Ask)),
     output: Some(written(schemars::schema_for!(Answered))),
+  }
+}
+
+/// The schema of the entry that takes `Ask` and answers lines alone, holding no object.
+pub fn input_schema_of<Ask: JsonSchema>() -> Schemas {
+  Schemas {
+    input: written(schemars::schema_for!(Ask)),
+    output: None,
   }
 }
 

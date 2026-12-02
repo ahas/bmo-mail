@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mail_draft_attach input",
+  "description": "`mail_draft_attach`: a file of this machine, attached to a draft.",
+  "type": "object",
+  "properties": {
+    "accountName": {
+      "description": "The account the draft stands in, as `mail_accounts` names it.",
+      "type": "string"
+    },
+    "draftId": {
+      "description": "The draft's id, as `mail_draft` gives it.",
+      "type": "string"
+    },
+    "path": {
+      "description": "The file to attach, by its path from the root on the machine this call runs on, where the session's own\nfiles stand. A file on the person's own PC is not reached from here.",
+      "type": "string"
+    },
+    "name": {
+      "description": "The name to show the file under; its own name where this is left out.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "mediaType": {
+      "description": "The media type to write on the part, such as `application/pdf` or `image/png`; left out, it is attached as\n`application/octet-stream`.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "accountName",
+    "draftId",
+    "path"
+  ]
+}

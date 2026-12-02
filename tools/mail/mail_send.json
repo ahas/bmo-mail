@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mail_send input",
+  "description": "`mail_send`: a draft sent.",
+  "type": "object",
+  "properties": {
+    "accountName": {
+      "description": "The account to send from, as `mail_accounts` names it.",
+      "type": "string"
+    },
+    "draftId": {
+      "description": "The draft to send, as `mail_draft` gives it.",
+      "type": "string"
+    },
+    "sendAt": {
+      "description": "The moment it goes, in epoch milliseconds, within the account's undo span from now. Left out, it goes when\nthat span has run. A moment already past is refused here, since a send is left to wait so that the person\ncan take it back.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64",
+      "default": null
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "accountName",
+    "draftId"
+  ]
+}
