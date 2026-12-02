@@ -109,7 +109,8 @@ brain="$HOME/.local/share/bmo-brain/deploy/bin/bmo-brain"
 
 # This service as a built-in extension of the store, declared once the service is up (the tool
 # host's docs/catalogue.md, 「Built-in extensions」), so the store lists it and a person switches it
-# off rather than uninstalling it. A machine with no tool host passes.
+# off rather than uninstalling it. A machine with no tool host, and a tool host older than the
+# `extension` noun, pass without declaring, so a deploy brought up before the host never rolls back.
 [[deploy.step]]
 id = "extension-declare"
 phase = "after-health"
@@ -117,6 +118,10 @@ command = '''
 set -eu
 pocket="$HOME/.local/share/bmo-pocket/deploy/bin/bmo-pocket"
 [ -x "$pocket" ] || exit 0
+if ! "$pocket" extension --help >/dev/null 2>&1; then
+  echo "extension-declare: the live tool host carries no 'extension' noun; the built-in is left undeclared until a newer tool host stands and this service deploys again"
+  exit 0
+fi
 "$pocket" extension declare bmo-extension.toml --service bmo-mail
 '''
 
