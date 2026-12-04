@@ -16,12 +16,8 @@ structure (archive document #301, 「원칙」).
 
 ## The documents come first
 
-- `docs/` is the canonical statement of what the service does; the code is one realisation of it. Before
-  changing code, read the document covering that area: `docs/mail.md` for what mail does and where its state
-  lives, `docs/api.md` for the routes, the event stream, the service's own words, the store, the command, the
-  settings and the console plugin bundle, `docs/inventory.md` for what was taken from the old repository.
-- A change that would make a document wrong or incomplete repairs the document first, stating what is true
-  now, and the code is written to match.
+- **A document is optional.** Where one is written, it states concise structural facts and goals only, as
+  "feature A works through B"; an existing one that says far more may be cut down to that.
 - A document states what is true now: no change history, no rationale told through an earlier design, no
   pasted source, signature or config fragment, and no file-and-line pins.
 
