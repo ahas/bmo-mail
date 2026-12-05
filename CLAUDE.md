@@ -23,8 +23,8 @@ structure (archive document #301, 「원칙」).
 
 ## Boundaries
 
-- **The service calls one other unit, the account service, for its mail servers' delegation chain alone**
-  (`docs/api.md`, 「What the service reaches」). The console in front of the service checks the sign-in, hands the
+- **The service calls one other unit, the account service, for its mail servers' delegation chain and to
+  declare Outlook as a service read on a person's node** (`docs/api.md`, 「What the service reaches」). The console in front of the service checks the sign-in, hands the
   screen's requests on, relays the event stream and rings the push; the service checks its bearer token and
   listens on a loopback address (`docs/api.md`, 「Who checks what」). The account service reaches the system
   mail's routes under a credential of its own. The hosted tool alone calls this service's own routes, the
