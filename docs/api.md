@@ -719,16 +719,16 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
 | Reached | How |
 |---|---|
 | this service | its routes, at `http://` and the settings' `server.listen`, under the settings' `server.token`, with `Owner-Key` the acting account's id and `Owner-Role` the screen's role |
-| the receiver | `GET /acting-account?supervisor=`, with the session's own holder, for the account that supervisor acts as and whose words the turn it is answering holds |
-| agency | `GET /person-nodes` for the node the acting account chose, its record marked `default`, else `own` |
+| the receiver | `GET /acting-account?supervisor=`, with the session's own holder, for the account that supervisor acts as and whose words the turn it is answering holds; `GET /chat/accounts/{account}?via=outlook` for the node that account chose for Outlook, 404 where it chose none |
+| agency | `GET /person-nodes` for the acting account's record marked `own`, where it chose no node for Outlook |
 | the node service | `POST /nodes/{nodeName}/runs`, as the caller `bmo-mail` with the token of its own, the command in `powershell`, the day's bounds handed as variables |
 | an optional page-token service | `POST /page-tokens`, as its caller with the token of its own, for the account and the scopes `Mail.ReadBasic`, `Mail.Read` and `Mail.ReadWrite` |
 | Microsoft Graph | the messages of the person's `sentitems` folder sent within the day, with the page token |
 
 ## What the service reaches
 
-The service calls one other unit, the account service, for its servers' delegation chain; its hosted tool calls
-the units 「The hosted tool」 names.
+The service calls one other unit, the account service, for its servers' delegation chain and to declare Outlook
+as a service read on a node; its hosted tool calls the units 「The hosted tool」 names.
 
 - **The account service,** at the settings' `account_service` with its token, through its routes (bmo-web's
   `docs/boundary.md`, 「Organisation units」 and 「The delegation chain」) and nothing else:
@@ -740,6 +740,9 @@ the units 「The hosted tool」 names.
     link's servers;
   - `PUT /chain/kinds/mail.servers/links/{link}/value` with `Owner-Key` and `Declared-By` `mail`, the list of a
     link's servers, written as one of them is added, changed or removed.
+  - `PUT /node-services/outlook`, as the service stands and again after a growing wait while it is not taken:
+    Outlook's name and the probe a node is asked whether classic Outlook is registered with (bmo-web's
+    `docs/accounts.md`, 「Node services」).
   Nothing it answers is kept: each list and each write asks again.
 - **The servers each account names,** through its kind's adapter: for `imap-smtp` the IMAP and submission
   servers, for `pop3-smtp` the POP3 and submission servers, over the security each server names. A system mail
@@ -780,10 +783,10 @@ the settings folder.
 | `wording` | `time_zone` | the time zone dates are written in | `Asia/Seoul` |
 | `console` | `dir` | the bundle build's folder: `module.js`, `style.css`, `words.json`, `layer.json` and every chunk the module loads | `console` |
 | `console` | `token` | the console's credential, which reaches the console face and the routes the screen uses | none: no console face is served |
-| `agency` | `address` | agency's control address, which the hosted tool asks which node is an account's | none: the tool reads no one's mail |
+| `agency` | `address` | agency's control address, which the hosted tool asks which node is an account's own machine | none: the tool reads no one's mail |
 | `agency` | `token_file` | the file holding the token the tool presents to agency | none |
-| `receiver` | `address`, `token_file` | the receiver, which the hosted tool asks for the account the caller's supervisor acts as | none: the tool reads no one's mail |
-| `account_service` | `address`, `token_file` | the account service, which the service asks for its servers' delegation chain (「Servers」) | none: only a person's own servers stand |
+| `receiver` | `address`, `token_file` | the receiver, which the hosted tool asks for the account the caller's supervisor acts as and the node it chose for Outlook | none: the tool reads no one's mail |
+| `account_service` | `address`, `token_file` | the account service, which the service asks for its servers' delegation chain (「Servers」) and declares Outlook to | none: only a person's own servers stand, and Outlook is not offered a node choice |
 | `system_mail` | `token`, `token_file` | the credential the account service presents for the platform's system mail (「System mail」) | none: only the service's token reaches the system mail's routes |
 | `system_mail` | `secrets_dir` | the secret store's folder, the data root's `env/`, the platform's space a system mail's secret address is read under, each unit's space standing in `units/` below it | none: a system mail that names a secret is refused |
 | `node` | `address` | the node service's address, where the hosted tool makes its runs | none: the Outlook road does not stand |

@@ -855,8 +855,9 @@ it is called is `docs/api.md`, 「The hosted tool」.
 ```mermaid
 flowchart TD
   BMO["a person's BMO"] -->|bmo/mail_sent| Tool["the tool: bmo-mail tool"]
-  Tool -->|"whose account"| Receiver[the receiver]
-  Tool -->|"which node"| Agency[agency]
+  Tool -->|"whose account; the node chosen for Outlook"| Receiver[the receiver]
+  Tool -->|"else the person's own machine"| Agency[agency]
+  Service["the service, as it starts"] -->|"Outlook, a service read on a node"| AccountService[the account service]
   Tool -->|"a run, as the caller bmo-mail"| Node[the node service]
   Node -->|the hub| PC["the person's PC: the running Outlook"]
   Tool -->|"a page token, for the account"| Tokens[page-token service]
@@ -873,14 +874,18 @@ flowchart TD
   whether every word of the turn that supervisor is answering is that person's own, and where it is not, or the
   receiver answers nothing of it, the call is refused before any machine is asked (`docs/api.md`, 「The hosted
   tool」).
-- **Which machine.** Every account reads on the node it chose among agency's records of its nodes, the acting
-  account as any other: the record it marks `default`, else the record of its `own` machine. An account with
-  neither, whatever designations it holds, has no machine of its own and is refused saying so before any machine
-  is asked anything.
-- **A node several accounts co-own** is read for an account only where that account chose it. A co-owned node the
-  account has not chosen is never read, since the Outlook and the sign-ins on a common machine are another
-  person's session until the account itself names the node as its own place; the node service judges again, on
-  every run, that the account is among the node's owners.
+- **Which machine.** Outlook is a node service, declared to the account service as the service starts under the
+  key `outlook` with the probe that asks a node whether classic Outlook is registered there (bmo-web's
+  `docs/accounts.md`, 「Node services」). A person chooses the node Outlook is read on among their own nodes in
+  their messenger settings, the same per-service choice a messenger account's node is, and every account reads
+  on the node it chose, the acting account as any other: the node the receiver's `GET /chat/accounts/{account}`
+  answers for `via=outlook`. Where they chose none, it reads on the node agency records as their `own` machine.
+  The node an account's runs are placed on by default plays no part. An account with neither is refused saying so
+  before any machine is asked anything; a receiver that does not answer refuses the read rather than falling
+  back.
+- **A node several accounts co-own** is read for an account only where that account chose it for Outlook. The
+  Outlook and the sign-ins on a common machine are another person's session until the account itself names the
+  node; the node service judges again, on every run, that the account is among the node's owners.
 - **Whom the machine and the page token are asked for.** The account itself: the run on its node and its page
   token name the account the caller acts for, the owner's own account for the deployment's own callers.
 - **Two roads, tried in order.** A road that does not stand hands the read to the next, and the answer names

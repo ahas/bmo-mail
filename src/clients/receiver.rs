@@ -1,11 +1,13 @@
 //! The receiver, as the hosted tool asks it: the account a supervisor acts as, which is the account agency
 //! registers as that supervisor's owner and never another's, and whose words the turn it is answering holds
-//! (the receiver's `docs/api.md`, 「Supervisors」).
+//! (the receiver's `docs/api.md`, 「Supervisors」); and the node a person chose to read a service on, the same
+//! choice a chat service reads its accounts by (the receiver's `docs/api.md`, 「The chat services」).
 
 use serde::Deserialize;
 use serde_json::Value;
 
 use super::{Failure, Reach, account_id};
+use crate::client::segment;
 use crate::settings::Upstream;
 
 /// The unit's name in a sentence.
@@ -17,6 +19,13 @@ struct Told {
   account: Value,
   personal_turn: Option<bool>,
   administrator: Option<bool>,
+}
+
+/// A person's account on a service as the receiver answers it: the way it is read, and the node it is read on.
+#[derive(Deserialize)]
+struct SetAccount {
+  mode: String,
+  node: Option<String>,
 }
 
 /// The account a supervisor stands for, whose words the turn it is answering holds, and what standing that
@@ -53,5 +62,18 @@ impl Receiver {
       personal_turn: told.personal_turn,
       administrator: told.administrator.unwrap_or(false),
     })
+  }
+
+  /// The node `account` chose to read the service `via` on, as their messenger accounts are chosen; none where
+  /// they chose none, which the receiver answers 404.
+  pub async fn chosen_node(&self, account: &str, via: &str) -> Result<Option<String>, Failure> {
+    let path = format!("/chat/accounts/{}", segment(account));
+
+    match self.0.get_queried::<SetAccount>(&path, &[("via", via)]).await {
+      Ok(set) if set.mode == "node" => Ok(set.node.filter(|node| !node.is_empty())),
+      Ok(_) => Ok(None),
+      Err(Failure::Refused { status: 404, .. }) => Ok(None),
+      Err(why) => Err(why),
+    }
   }
 }

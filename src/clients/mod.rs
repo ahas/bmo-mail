@@ -3,6 +3,7 @@
 //! holding only the calls this repository makes, and what every one of them stands on: a unit reached at its
 //! address with the token its file holds.
 
+pub mod account_service;
 pub mod agency;
 pub mod node;
 pub mod page_tokens;
@@ -141,6 +142,11 @@ impl Reach {
     query: &[(&str, &str)],
   ) -> Result<T, Failure> {
     self.send(self.request(Method::GET, path)?.query(query)).await
+  }
+
+  /// `PUT path` with `body`, read as `T`.
+  pub async fn put<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T, Failure> {
+    self.send(self.request(Method::PUT, path)?.json(body)).await
   }
 
   /// `POST path` with `body`, read as `T`.

@@ -11,7 +11,9 @@ use chrono_tz::Tz;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::clients::Failure;
 use crate::clients::agency::Agency;
+use crate::clients::receiver::Receiver;
 use crate::settings::Settings;
 
 /// What the tool is asked.
@@ -129,7 +131,32 @@ fn midnight(date: NaiveDate, zone: Tz) -> DateTime<Utc> {
     .map_or_else(|| start.and_utc(), |moment| moment.with_timezone(&Utc))
 }
 
-/// The day's sent mail of the person the `account` stands for, read on their own node; refused with an English
+/// The node the person the `account` stands for reads Outlook on: the one they chose among their own nodes, else
+/// the one agency records as their own machine; refused where they chose none and agency records none.
+pub async fn node_of(settings: &Settings, account: &str) -> Result<String, String> {
+  fn unasked(unit: &'static str) -> impl Fn(Failure) -> String {
+    move |why| format!("{unit} could not be asked: {why}")
+  }
+
+  let receiver = Receiver::new(&settings.receiver).map_err(unasked("the receiver"))?;
+
+  if let Some(chosen) = receiver
+    .chosen_node(account, outlook::DECLARATION.key)
+    .await
+    .map_err(unasked("the receiver"))?
+  {
+    return Ok(chosen);
+  }
+
+  Agency::new(&settings.agency)
+    .map_err(unasked("agency"))?
+    .own_node(account)
+    .await
+    .map_err(unasked("agency"))?
+    .ok_or_else(|| format!("the account {account} chose no node for Outlook and has no machine of its own"))
+}
+
+/// The day's sent mail of the person the `account` stands for, read on the node they read Outlook on; refused with an English
 /// sentence. Who the call acts for, and whether the turn it answers is that person's own, is settled before
 /// this is reached (`crate::tool`).
 pub async fn read(
@@ -144,13 +171,7 @@ pub async fn read(
     .parse()
     .map_err(|_| format!("the time zone {} is none the tool knows", settings.wording.time_zone))?;
   let day = Day::of(ask.day.as_deref(), zone, now)?;
-  let unasked = |why| format!("agency could not be asked: {why}");
-  let agency = Agency::new(&settings.agency).map_err(unasked)?;
-  let node = agency
-    .chosen_node(account)
-    .await
-    .map_err(unasked)?
-    .ok_or_else(|| format!("the account {account} has no machine of its own"))?;
+  let node = node_of(settings, account).await?;
 
   let (road, mut messages) = match outlook::read(&settings.node, &node, account, &day).await {
     Ok(messages) => (Road::Outlook, messages),

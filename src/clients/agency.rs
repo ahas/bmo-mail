@@ -1,5 +1,5 @@
 //! Agency, as the hosted tool asks it (`docs/mail.md`, 「A person's sent mail, read on their own machine」):
-//! the node an account chose among agency's records of its nodes.
+//! the node agency records as an account's own machine.
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -17,8 +17,6 @@ struct PersonNodeRecord {
   node: String,
   #[serde(default)]
   own: bool,
-  #[serde(default)]
-  default: bool,
 }
 
 #[derive(Deserialize)]
@@ -34,18 +32,17 @@ impl Agency {
     Reach::of(NAME, upstream).map(Self)
   }
 
-  /// The node `account` chose, its id compared as written out: the record it marks `default`, else the record
-  /// of its `own` machine; none where it holds neither. Whether the node is co-owned plays no part, since the
-  /// choice is the account's own.
-  pub async fn chosen_node(&self, account: &str) -> Result<Option<String>, Failure> {
+  /// The node agency records as `account`'s own machine, its id compared as written out; none where it records
+  /// none. The record marked `default`, where the account's runs are placed, plays no part.
+  pub async fn own_node(&self, account: &str) -> Result<Option<String>, Failure> {
     let records: Items<PersonNodeRecord> = self.0.get("/person-nodes").await?;
-    let (chosen, own): (Vec<_>, Vec<_>) = records
-      .items
-      .into_iter()
-      .filter(|record| account_id(&record.owner_account).as_deref() == Some(account))
-      .filter(|record| record.default || record.own)
-      .partition(|record| record.default);
 
-    Ok(chosen.into_iter().chain(own).next().map(|record| record.node))
+    Ok(
+      records
+        .items
+        .into_iter()
+        .find(|record| record.own && account_id(&record.owner_account).as_deref() == Some(account))
+        .map(|record| record.node),
+    )
   }
 }

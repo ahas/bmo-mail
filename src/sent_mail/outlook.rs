@@ -11,6 +11,7 @@ use flate2::read::GzDecoder;
 use serde::Deserialize;
 
 use super::{Day, SentMessage};
+use crate::clients::account_service::{AccountService, NodeServiceDeclaration, Probe};
 use crate::clients::node::{NodeService, RunAsk};
 use crate::settings::Upstream;
 
@@ -20,6 +21,36 @@ pub const FROM_VARIABLE: &str = "BMO_MAIL_FROM";
 pub const TO_VARIABLE: &str = "BMO_MAIL_TO";
 /// The shell the read runs in on a Windows host.
 pub const SHELL: &str = "powershell";
+
+/// Outlook as the account service knows it, a service read on a person's node they choose among their own
+/// (`docs/mail.md`, 「Which machine」): its key names the person's choice, `chat.outlook.account`, and a node is
+/// asked whether classic Outlook is registered there.
+pub const DECLARATION: NodeServiceDeclaration = NodeServiceDeclaration {
+  key: "outlook",
+  label: "Outlook",
+  node_probe: Probe {
+    powershell: "if (Test-Path 'Registry::HKEY_CLASSES_ROOT\\Outlook.Application') { exit 0 } else { exit 1 }",
+    missing: "classic Outlook",
+  },
+};
+
+/// Declares Outlook to the account service `upstream` names, again after a growing wait while it does not take
+/// the declaration; nothing where the settings name no account service.
+pub async fn declare(upstream: Upstream) {
+  let Ok(account_service) = AccountService::new(&upstream) else {
+    return;
+  };
+  let mut wait = std::time::Duration::from_secs(5);
+
+  for _ in 0..8 {
+    match account_service.declare(&DECLARATION).await {
+      Ok(()) => return,
+      Err(why) => eprintln!("mail: the account service did not take Outlook as a node service: {why}"),
+    }
+    tokio::time::sleep(wait).await;
+    wait = (wait * 2).min(std::time::Duration::from_secs(300));
+  }
+}
 
 /// The read. Windows PowerShell's extra type data on arrays is dropped first, since with it `ConvertTo-Json`
 /// writes an array as an object holding its items and its count. Where no Outlook process runs it answers so without asking for Outlook's object, since asking for

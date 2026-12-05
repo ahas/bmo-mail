@@ -1,6 +1,6 @@
 //! The `mail_sent` entry (`docs/mail.md`, 「A person's sent mail, read on their own machine」), called as the tool
 //! host calls the tool, against stand-ins of the receiver, agency, the node service, the page-token service and
-//! Microsoft Graph served here: which machine the acting account chose, the Outlook road and the Graph road in
+//! Microsoft Graph served here: which machine the acting account reads Outlook on, the Outlook road and the Graph road in
 //! their order, what each upstream is asked with which token, and the refusals. Whose account a call acts for,
 //! and whose words its turn holds, is the tool's own reading (`crate::tool`) and is held there.
 
@@ -12,11 +12,12 @@ use axum::Router;
 use axum::extract::{Path as Segment, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use bmo_mail::sent_mail::graph::SCOPES;
-use bmo_mail::sent_mail::outlook::{FROM_VARIABLE, SHELL, TO_VARIABLE};
+use bmo_mail::sent_mail::outlook::{FROM_VARIABLE, SHELL, TO_VARIABLE, declare};
+use bmo_mail::settings::Upstream;
 use bmo_mail::tool::answer;
 use chrono::{DateTime, Utc};
 use flate2::Compression;
@@ -55,6 +56,10 @@ struct Upstreams {
   tokens: Tokens,
   /// Each supervisor name the receiver was asked to act as, with the token it was asked with, in order.
   acting: Vec<(String, String)>,
+  /// The node each account chose for Outlook in its settings, the receiver's answer to its account route.
+  outlook_nodes: Vec<(&'static str, &'static str)>,
+  /// Each account the receiver was asked the chosen account of, with the service and the token it was asked with.
+  chosen: Vec<(String, String, String)>,
   runs: Vec<(String, Value, String)>,
   page_tokens: Vec<(Value, String)>,
   graph_pages: Vec<(Option<String>, String)>,
@@ -123,6 +128,35 @@ async fn acting_account(
     // A supervisor agency files under an organisation unit instead of an account.
     "unit-12" => refused(StatusCode::CONFLICT, "units-supervisor"),
     _ => refused(StatusCode::NOT_FOUND, "unknown-supervisor"),
+  }
+}
+
+/// The receiver's chat account route: the node an account chose for a service, or 404 where it chose none.
+async fn chat_account(
+  State(upstreams): State<Shared>,
+  headers: HeaderMap,
+  Segment(account): Segment<String>,
+  Query(query): Query<Vec<(String, String)>>,
+) -> Response {
+  if bearer(&headers) != RECEIVER_TOKEN {
+    return refused(StatusCode::UNAUTHORIZED, "unauthorized");
+  }
+  let via = query
+    .iter()
+    .find(|(name, _)| name == "via")
+    .map(|(_, value)| value.clone())
+    .unwrap_or_default();
+  let mut upstreams = upstreams.lock().expect("the stand-in's record opens");
+
+  upstreams.chosen.push((account.clone(), via.clone(), bearer(&headers)));
+  let chosen = upstreams.outlook_nodes.iter().find(|(owner, _)| *owner == account && via == "outlook");
+
+  match chosen {
+    Some((_, node)) => axum::Json(json!({
+      "accountId": account, "mode": "node", "handle": "", "node": node, "rooms": [],
+    }))
+    .into_response(),
+    None => refused(StatusCode::NOT_FOUND, "not-found"),
   }
 }
 
@@ -223,6 +257,8 @@ async fn stand_in(name: &str, outlook: Outlook, tokens: Tokens) -> (Shared, Path
     outlook,
     tokens,
     acting: Vec::new(),
+    outlook_nodes: Vec::new(),
+    chosen: Vec::new(),
     runs: Vec::new(),
     page_tokens: Vec::new(),
     graph_pages: Vec::new(),
@@ -235,6 +271,7 @@ async fn stand_in(name: &str, outlook: Outlook, tokens: Tokens) -> (Shared, Path
   let router = Router::new()
     .route("/acting-account", get(acting_account))
     .route("/person-nodes", get(person_nodes))
+    .route("/chat/accounts/{account}", get(chat_account))
     .route("/nodes/{node}/runs", post(run))
     .route("/page-tokens", post(page_token))
     .with_state(Arc::clone(&upstreams))
@@ -395,15 +432,46 @@ async fn an_account_that_chose_no_node_and_owns_no_machine_is_refused_before_any
 
   let why = refusal_text(&answer(&call(&root, "u61", json!({})), morning()).await);
 
-  assert!(why.contains("the account 61 has no machine of its own"), "{why}");
+  assert!(
+    why.contains("the account 61 chose no node for Outlook and has no machine of its own"),
+    "{why}"
+  );
   let upstreams = upstreams.lock().expect("the stand-in's record opens");
   assert!(upstreams.runs.is_empty() && upstreams.page_tokens.is_empty(), "no road is tried");
 }
 
 #[tokio::test]
-async fn a_person_reads_on_the_co_owned_node_his_account_chose_before_his_own_machine() {
+async fn a_person_reads_outlook_on_the_node_he_chose_for_it_not_where_his_runs_are_placed() {
   let (upstreams, root) = stand_in(
     "chosen",
+    Outlook::Answers(json!({ "standing": false, "reason": "no Outlook is running" })),
+    Tokens::Hands,
+  )
+  .await;
+  upstreams.lock().expect("the stand-in's record opens").outlook_nodes.push(("4", "desk"));
+
+  let result = answer(&call(&root, "u4", json!({})), morning()).await;
+
+  assert_eq!(result["structuredContent"]["node"], json!("desk"), "{result}");
+  let upstreams = upstreams.lock().expect("the stand-in's record opens");
+  assert_eq!(
+    upstreams.chosen,
+    [("4".to_owned(), "outlook".to_owned(), RECEIVER_TOKEN.to_owned())],
+    "the receiver is asked for his Outlook choice"
+  );
+  let (node, body, _) = &upstreams.runs[0];
+  assert_eq!(
+    (node.as_str(), &body["account"]),
+    ("desk", &json!("4")),
+    "his Outlook node stands before the node his runs are placed on and his own machine"
+  );
+  assert_eq!(upstreams.page_tokens[0].0["account"], json!(4), "the page token names the same account");
+}
+
+#[tokio::test]
+async fn a_person_who_chose_no_node_for_outlook_reads_on_his_own_machine_not_his_run_default() {
+  let (upstreams, root) = stand_in(
+    "own",
     Outlook::Answers(json!({ "standing": false, "reason": "no Outlook is running" })),
     Tokens::Hands,
   )
@@ -411,15 +479,9 @@ async fn a_person_reads_on_the_co_owned_node_his_account_chose_before_his_own_ma
 
   let result = answer(&call(&root, "u4", json!({})), morning()).await;
 
-  assert_eq!(result["structuredContent"]["node"], json!("u4"), "{result}");
+  assert_eq!(result["structuredContent"]["node"], json!("host"), "{result}");
   let upstreams = upstreams.lock().expect("the stand-in's record opens");
-  let (node, body, _) = &upstreams.runs[0];
-  assert_eq!(
-    (node.as_str(), &body["account"]),
-    ("u4", &json!("4")),
-    "his default record stands before his own machine, and the run names his own account"
-  );
-  assert_eq!(upstreams.page_tokens[0].0["account"], json!(4), "the page token names the same account");
+  assert_eq!(upstreams.runs[0].0, "host", "the co-owned node his runs default to plays no part");
 }
 
 #[tokio::test]
@@ -496,4 +558,44 @@ async fn a_day_that_is_not_a_date_is_refused() {
   let why = refusal_text(&answer(&call(&root, "u60", json!({ "day": "20 November" })), morning()).await);
 
   assert!(why.contains("the day 20 November is not a date"), "{why}");
+}
+
+#[tokio::test]
+async fn outlook_is_declared_to_the_account_service_as_a_service_read_on_a_node() {
+  let declared: Arc<Mutex<Vec<(String, Value, String)>>> = Arc::default();
+  let kept = Arc::clone(&declared);
+  let router = Router::new().route(
+    "/node-services/{key}",
+    put(
+      move |headers: HeaderMap, Segment(key): Segment<String>, axum::Json(body): axum::Json<Value>| {
+        let kept = Arc::clone(&kept);
+        async move {
+          kept.lock().expect("the record opens").push((key, body.clone(), bearer(&headers)));
+          axum::Json(body)
+        }
+      },
+    ),
+  );
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a port is taken");
+  let address = format!("http://{}", listener.local_addr().expect("the port reads"));
+
+  tokio::spawn(async move { axum::serve(listener, router).await });
+  declare(Upstream {
+    address,
+    token: "account-test-token".to_owned(),
+    token_file: None,
+  })
+  .await;
+
+  let declared = declared.lock().expect("the record opens");
+  let (key, body, token) = &declared[0];
+  assert_eq!((key.as_str(), token.as_str()), ("outlook", "account-test-token"));
+  assert_eq!((&body["key"], &body["label"]), (&json!("outlook"), &json!("Outlook")));
+  assert!(
+    body["nodeProbe"]["powershell"]
+      .as_str()
+      .is_some_and(|probe| probe.contains("Outlook.Application"))
+      && body["nodeProbe"]["missing"] == json!("classic Outlook"),
+    "a node is asked whether classic Outlook is registered there: {body}"
+  );
 }
