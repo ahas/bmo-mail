@@ -82,9 +82,13 @@ impl Wording {
   pub fn load(settings: &Settings) -> Result<Self, WordingError> {
     let language = &settings.wording.language;
     let file = settings.folder.join("wording").join(format!("{language}.toml"));
+    let source = file.display().to_string();
     let (text, source) = match std::fs::read_to_string(&file) {
-      Ok(text) => (text, file.display().to_string()),
-      Err(_) => (shipped(language).to_owned(), "the shipped words".to_owned()),
+      Ok(text) => (text, source),
+      Err(why) if why.kind() == std::io::ErrorKind::NotFound => {
+        (shipped(language).to_owned(), "the shipped words".to_owned())
+      }
+      Err(why) => return Err(WordingError::Read(source, why.to_string())),
     };
 
     Self::read(&text, &source, &settings.wording.time_zone)

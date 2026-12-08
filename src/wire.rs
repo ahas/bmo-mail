@@ -408,12 +408,10 @@ pub struct AuthorizationAnswer {
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NewAccount {
-  /// Where none is given, the kind whose incoming protocol is the incoming server's.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub kind: Option<String>,
-  /// The address's local part where none is given.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub name: Option<String>,
+  /// The kind of account, one the service declares.
+  pub kind: String,
+  /// The name it is kept under among its owner's accounts.
+  pub name: String,
   /// Required for a kind that signs in by password.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub address: Option<String>,

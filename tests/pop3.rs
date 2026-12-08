@@ -336,8 +336,8 @@ async fn fixture(name: &str, messages: &[(&str, &str)], bare: bool) -> Fixture {
 
   client
     .create_account(&NewAccount {
-      kind: None,
-      name: Some("box".to_owned()),
+      kind: "pop3-smtp".to_owned(),
+      name: "box".to_owned(),
       address: Some("box@example.com".to_owned()),
       incoming_server: Some(incoming.id),
       outgoing_server: Some(outgoing.id),

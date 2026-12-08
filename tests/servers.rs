@@ -323,8 +323,8 @@ async fn an_owner_reaches_their_organisations_servers_first_and_an_account_choos
   );
 
   let adding = |incoming: i64, outgoing: i64| NewAccount {
-    kind: None,
-    name: None,
+    kind: "imap-smtp".to_owned(),
+    name: "person".to_owned(),
     address: Some("person@example.com".to_owned()),
     incoming_server: Some(incoming),
     outgoing_server: Some(outgoing),

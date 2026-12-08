@@ -238,7 +238,7 @@ impl Entry for ChangeMessage {
       .change_message(&ask.account_name, &ask.message_id, &patch)
       .await
       .map_err(refused)?;
-    let zone = call.zone();
+    let zone = call.zone()?;
 
     match changed {
       // A change answers how the message stands now; its bodies are read with `mail_message`.
@@ -388,7 +388,7 @@ impl Entry for SendDraft {
       send_at: ask.send_at,
     };
     let send = call.mail().create_send(&ask.account_name, &send).await.map_err(refused)?;
-    let zone = call.zone();
+    let zone = call.zone()?;
     let head = format!(
       "send: {}  draft: {}  account: {}  state: {}",
       send.id,

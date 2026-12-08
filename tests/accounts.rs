@@ -211,9 +211,9 @@ async fn the_routes_add_change_and_remove_an_owners_accounts() {
     .create_server(&unanswered(Protocol::Smtp))
     .await
     .expect("the submission server is kept");
-  let adding = |kind: &str, name: Option<&str>| NewAccount {
-    kind: Some(kind.to_owned()),
-    name: name.map(str::to_owned),
+  let adding = |kind: &str| NewAccount {
+    kind: kind.to_owned(),
+    name: "first".to_owned(),
     address: Some("first@example.com".to_owned()),
     incoming_server: Some(imap.id),
     outgoing_server: Some(smtp.id),
@@ -223,15 +223,15 @@ async fn the_routes_add_change_and_remove_an_owners_accounts() {
   };
 
   assert_eq!(
-    refused(one.create_account(&adding("gmail", None)).await.unwrap_err()),
+    refused(one.create_account(&adding("gmail")).await.unwrap_err()),
     (422, "unknown-kind".into())
   );
   assert_eq!(
-    refused(one.create_account(&adding("imap-smtp", None)).await.unwrap_err()),
+    refused(one.create_account(&adding("imap-smtp")).await.unwrap_err()),
     (422, "sign-in-failed".into())
   );
 
-  let mut no_password = adding("imap-smtp", None);
+  let mut no_password = adding("imap-smtp");
 
   no_password.secrets = None;
   assert_eq!(
@@ -241,7 +241,7 @@ async fn the_routes_add_change_and_remove_an_owners_accounts() {
 
   keep_account(&standing, OWNER, "first").await;
   assert_eq!(
-    refused(one.create_account(&adding("imap-smtp", None)).await.unwrap_err()),
+    refused(one.create_account(&adding("imap-smtp")).await.unwrap_err()),
     (409, "conflict".into())
   );
 
@@ -455,8 +455,8 @@ async fn a_service_without_a_key_keeps_no_account() {
   let (_standing, address, _relations) = service(&folder, false).await;
   let one = MailClient::new(&address, TOKEN).acting_for(OWNER);
   let adding = NewAccount {
-    kind: Some("imap-smtp".to_owned()),
-    name: None,
+    kind: "imap-smtp".to_owned(),
+    name: "first".to_owned(),
     address: Some("first@example.com".to_owned()),
     incoming_server: Some(1),
     outgoing_server: Some(2),

@@ -164,9 +164,14 @@ impl Calling {
     self.now
   }
 
-  /// The zone the service's words keep time in, UTC where they name one nobody knows.
-  pub fn zone(&self) -> Tz {
-    self.settings.wording.time_zone.parse().unwrap_or(Tz::UTC)
+  /// The zone the service's words keep time in, or the refusal naming the setting `wording.time_zone` where it
+  /// names no zone.
+  pub fn zone(&self) -> Result<Tz, String> {
+    let named = &self.settings.wording.time_zone;
+
+    named
+      .parse()
+      .map_err(|_| format!("the setting wording.time_zone names no time zone: {named}"))
   }
 }
 

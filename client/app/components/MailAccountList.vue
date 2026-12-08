@@ -1,13 +1,14 @@
 <template>
   <!-- One's own mail accounts (docs/mail.md, 「The screen」): listed with their address and their incoming and
        outgoing servers by name, each removed from its row after a second press, and one added. An account
-       reached through mail servers is added from its address, a name that may be left empty, an incoming and an
+       reached through mail servers is added from its address, its name, an incoming and an
        outgoing server chosen among those the owner reaches — their organisation's first, each group under its
        holder, then the platform's, then their own — and the fields its kind declares. The kind is the one whose
        incoming protocol is the chosen incoming server's, so no protocol is ever picked. Each server select ends
        with a new server, which opens the server form and chooses the server it keeps. A kind that signs in by
        authorization, where the service declares one, is chosen apart and offers the button that opens its
-       provider's page. The screen names a kind and its fields by the pack's words under their names. -->
+       provider's page once its name is written. The screen names a kind and its fields by the pack's words under
+       their names. -->
   <div class="flex flex-col">
     <!-- The tab and the modal already name the list, so it stands with no heading of its own. -->
     <section class="flex flex-col gap-3 border-b border-default p-4" :aria-label="$t('mail.title.accounts')">
@@ -45,8 +46,8 @@
           <UFormField :label="$t('mail.label.account_address')" required>
             <UInput v-model="address" type="email" autocomplete="off" class="w-full" />
           </UFormField>
-          <UFormField :label="$t('mail.label.account_name')" :hint="$t('mail.label.optional')">
-            <UInput v-model="name" autocomplete="off" :placeholder="localPart" class="w-full" />
+          <UFormField :label="$t('mail.label.account_name')" required>
+            <UInput v-model="name" autocomplete="off" class="w-full" />
           </UFormField>
           <UFormField v-for="direction in DIRECTIONS" :key="direction" :label="$t(DIRECTION_WORDS[direction])" required>
             <ChoiceSelect
@@ -73,12 +74,12 @@
         </template>
 
         <template v-else>
-          <UFormField :label="$t('mail.label.account_name')" :hint="$t('mail.label.optional')">
+          <UFormField :label="$t('mail.label.account_name')" required>
             <UInput v-model="name" autocomplete="off" class="w-full" />
           </UFormField>
           <p v-if="failure !== ''" role="alert" class="text-sm text-error">{{ failure }}</p>
           <div class="flex justify-end">
-            <UButton type="submit" :label="$t('mail.action.account_sign_in', { kind: kindName(authorizationKind.name) })" :loading="busy === 'add'" />
+            <UButton type="submit" :label="$t('mail.action.account_sign_in', { kind: kindName(authorizationKind.name) })" :loading="busy === 'add'" :disabled="name.trim() === ''" />
           </div>
         </template>
       </form>
@@ -142,10 +143,9 @@ function chosenServer(direction: ServerDirection): MailServer | undefined {
 
 // The kind an account on the chosen incoming server is of: the one whose incoming protocol is the server's.
 const kind = computed(() => serverKinds.value.find((one) => one.servers?.incoming === chosenServer("incoming")?.protocol) ?? null);
-// The fields the kind declares, or, before a server is chosen, the first server kind's.
-const fields = computed(() => (kind.value ?? serverKinds.value[0])?.fields ?? []);
-const localPart = computed(() => address.value.split("@")[0] ?? "");
-const complete = computed(() => address.value.trim() !== "" && kind.value !== null && chosenServer("outgoing") !== undefined && fields.value.every((field) => !field.required || String(values.value[field.name] ?? "").trim() !== ""));
+// The fields the kind declares; none before an incoming server names the kind.
+const fields = computed(() => kind.value?.fields ?? []);
+const complete = computed(() => address.value.trim() !== "" && name.value.trim() !== "" && kind.value !== null && chosenServer("outgoing") !== undefined && fields.value.every((field) => !field.required || String(values.value[field.name] ?? "").trim() !== ""));
 
 // The servers a select offers: those of the direction whose protocol a declared kind reaches.
 function offered(direction: ServerDirection): MailServer[] {
@@ -266,7 +266,7 @@ function add(): Promise<void> {
       const added = await addMailAccount({
         kind: adding.name,
         address: address.value.trim(),
-        ...(name.value.trim() === "" ? {} : { name: name.value.trim() }),
+        name: name.value.trim(),
         incomingServer: incoming.id,
         outgoingServer: outgoing.id,
         settings,

@@ -49,7 +49,7 @@ export async function finishAuthorization(query: Record<string, string>): Promis
 
   return addMailAccount({
     kind: waiting.kind,
-    ...(waiting.name === "" ? {} : { name: waiting.name }),
+    name: waiting.name,
     authorization: { id: waiting.id, answer: query },
   });
 }

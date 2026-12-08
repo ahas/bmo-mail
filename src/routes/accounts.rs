@@ -12,7 +12,7 @@ use serde_json::json;
 
 use crate::accounts::authorizations::{AUTHORIZATION_SPAN, Authorizations, Waiting};
 use crate::accounts::{Account, Keeping, account_name};
-use crate::adapters::{Adapter, adapters, by_password, checked_fields, declared};
+use crate::adapters::{adapters, by_password, checked_fields, declared};
 use crate::announcements::{ACCOUNT_CHANGED, ACCOUNT_CREATED, ACCOUNT_DELETED};
 use crate::http::{
   Answer, Call, Guard, Operation, Refused, Route, Standing, answer, inline, nothing, schema,
@@ -86,15 +86,6 @@ fn address_of(address: &str) -> Result<String, Asked> {
   }
 }
 
-/// The name an account is kept under: the one given, else its address's local part.
-fn name_of(given: Option<&str>, address: &str) -> Result<String, Asked> {
-  account_name(
-    given
-      .filter(|name| !name.trim().is_empty())
-      .unwrap_or_else(|| address.split_once('@').map_or(address, |(local, _)| local)),
-  )
-}
-
 /// The servers an account of a kind is to stand on, each one the owner reaches and of the protocol the kind
 /// names; none for a kind that names no servers, where a server named is refused.
 async fn chosen_servers(
@@ -153,29 +144,6 @@ async fn changed_server(
   }
 
   Ok(Some(server))
-}
-
-/// The kind a new account names: the one given, else the one whose incoming protocol is the incoming server's.
-async fn kind_of(
-  standing: &Standing,
-  owner: &str,
-  new: &NewAccount,
-) -> Result<&'static dyn Adapter, MailFault> {
-  if let Some(kind) = &new.kind {
-    return Ok(declared(kind)?);
-  }
-
-  let Some(incoming) = new.incoming_server else {
-    return Err(Asked::bad_request("an account names its kind or its incoming server").into());
-  };
-  let protocol = reached_server(standing, owner, incoming).await?.protocol();
-
-  adapters()
-    .into_iter()
-    .find(|adapter| adapter.kind().servers.is_some_and(|servers| servers.incoming == protocol))
-    .ok_or_else(|| {
-      Asked::rule("server-mismatch", "no kind reads an incoming server of that protocol").into()
-    })
 }
 
 /// `GET /account-kinds`.
@@ -269,7 +237,7 @@ impl Route for CreateAccount {
     let new: NewAccount = call.body().await?;
     let standing = Arc::clone(call.standing());
     let added = async {
-      let adapter = kind_of(&standing, &owner, &new).await?;
+      let adapter = declared(&new.kind)?;
       let kind = adapter.kind();
 
       standing.accounts.secrets()?;
@@ -285,7 +253,7 @@ impl Route for CreateAccount {
           &new.settings.clone().unwrap_or_default(),
           &new.secrets.clone().unwrap_or_default(),
         )?;
-        let name = name_of(new.name.as_deref(), &address)?;
+        let name = account_name(&new.name)?;
 
         if standing.accounts.taken(&owner, &name, None).await? {
           return Err(Asked::conflict("the owner holds an account of that name").into());
@@ -338,7 +306,7 @@ impl Route for CreateAccount {
         let waiting = standing.authorizations.take(&owner, &kind.name, &given.id).ok_or_else(unknown)?;
         let signed = adapter.finish(&waiting.kept, &given.answer).await?;
         let address = address_of(&signed.address)?;
-        let name = name_of(new.name.as_deref(), &address)?;
+        let name = account_name(&new.name)?;
 
         Keeping {
           name,

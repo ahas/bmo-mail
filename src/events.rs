@@ -13,7 +13,6 @@ use axum::response::sse::{Event as Sent, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use futures::{StreamExt, stream};
 use serde::Serialize;
-use serde_json::Value;
 use sqlx::SqlitePool;
 use tokio::sync::{broadcast, watch};
 use tokio_stream::wrappers::BroadcastStream;
@@ -192,7 +191,13 @@ impl Events {
   /// that cannot be kept is said in the log and published to nobody, since a reader resuming would never find
   /// it.
   pub async fn publish(&self, kind: &'static str, about: About<'_>, data: &impl Serialize) {
-    let data = serde_json::to_value(data).unwrap_or(Value::Null);
+    let data = match serde_json::to_value(data) {
+      Ok(data) => data,
+      Err(why) => {
+        eprintln!("mail: an event's data could not be written as JSON: {why}");
+        return;
+      }
+    };
     let at = chrono::Utc::now().timestamp_millis();
     let kept = sqlx::query_scalar::<_, i64>(
       "INSERT INTO events (kind, owner, account_id, account, at, data) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
@@ -290,7 +295,8 @@ impl Events {
         id,
         kind,
         at,
-        data: serde_json::from_str(&data).unwrap_or(Value::Null),
+        data: serde_json::from_str(&data)
+          .map_err(|why| MailFault::server(format!("the event {id} keeps data that is not JSON: {why}")))?,
       });
     }
 

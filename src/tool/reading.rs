@@ -241,7 +241,7 @@ impl Entry for ReadMessages {
       after: ask.after,
       limit: ask.limit,
     };
-    let zone = call.zone();
+    let zone = call.zone()?;
     let page = call.mail().messages(&ask.account_name, &query).await.map_err(refused)?;
     let lines = page.items.iter().map(|message| heading(message, zone)).collect();
 
@@ -264,7 +264,7 @@ impl Entry for ReadMessage {
 
   async fn answer(&self, call: Calling) -> Result<Answer, String> {
     let ask: MessageAsk = call.ask()?;
-    let zone = call.zone();
+    let zone = call.zone()?;
     let mut message = call.mail().message(&ask.account_name, &ask.message_id).await.map_err(refused)?;
     keep_html(&mut message, ask.html);
 
@@ -287,7 +287,7 @@ impl Entry for ReadThread {
     let query = ThreadQuery {
       folder_name: ask.folder_name,
     };
-    let zone = call.zone();
+    let zone = call.zone()?;
     let mut thread =
       call.mail().thread(&ask.account_name, &ask.thread_id, &query).await.map_err(refused)?;
     thread.messages.iter_mut().for_each(|message| keep_html(message, ask.html));
@@ -316,7 +316,7 @@ impl Entry for ReadSentDay {
 
   async fn answer(&self, call: Calling) -> Result<Answer, String> {
     let ask: SentMailAsk = call.ask()?;
-    let zone = call.zone();
+    let zone = call.zone()?;
     let sent = read(call.settings(), call.account(), &ask, call.now()).await?;
     let head = format!(
       "{} messages sent on {}, read from {} on {}.",

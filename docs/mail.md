@@ -126,7 +126,7 @@ machine」). Whose person a call answers for, and when it answers at all, is `do
 - **An account reached through mail servers names two of them:** one incoming server, of the protocol its kind
   reads, and one outgoing server. Its own are the address, the login and the password; where it connects, how
   and over what security is the servers' (「Mail servers」). An account is added only on servers its owner
-  reaches, and where the kind is not named it is the one whose incoming protocol is the incoming server's.
+  reaches, and its kind is named when it is added, never inferred from the incoming server.
   - `gmail` (the Gmail API) and `graph` (Microsoft Graph): a provider signed in through its own
     authorization page, the service keeping the tokens it hands back. Their contract stands in
     `docs/api.md`, 「Accounts」; until an adapter of the kind is built into the service, the service
@@ -137,7 +137,7 @@ machine」). Whose person a call answers for, and when it answers at all, is `do
   POP3 that answers `UIDL`, then to submission. Changing an account's address, login, password or servers
   signs in again the same way; an outgoing server that takes mail without a sign-in is greeted and asked its
   capabilities alone.
-- **An account's name** is the local part of its address unless the person gives it another. It is
+- **An account's name** is the one the person gives when it is added; none given is refused. It is
   unique among one owner's accounts and matched without regard to case; the routes and the screen's
   addresses name the account by it.
 - **What is secret:** a password, and a provider's tokens. They are kept in the store encrypted with
@@ -207,7 +207,10 @@ machine」). Whose person a call answers for, and when it answers at all, is `do
 - **The file's lines** are the service's own syntax: `owner <account id>` once, the account service's id of the
   person whose accounts the file holds; `imap <host> <port> <tls name>` and
   `smtp <host> <port> <tls name>`, `-` as the TLS name for a plain connection, then
-  `account <address> <login> <password>`, one per account; blank lines and `#` lines are passed over.
+  `account <address> <login> <password>`, one per account; blank lines and `#` lines are passed over. A server
+  line's security is `none` where its TLS name is `-`, else `tls` for POP3, for IMAP on 993 and for submission
+  on 465, and `starttls` on any other port; an account line's account is named by its address's local part,
+  which is unique within the file.
   A file that does not read is said in the log naming its line and never repeating it, since the line
   may hold a password, and nothing is imported.
 - **No setting names the owner.** The imported accounts stay filed under the key the file named, and pass to
@@ -715,9 +718,11 @@ submission server, with its drafts kept in the store.
   under the manifest's title and icon, and the screen draws no bar of its own. Found without that offer it draws its
   own bar, named and marked the same.
 - **Addresses:** `/mail/<account>/<view>` and `/mail/<account>/<view>/<thread>`, where the account is
-  the account's name, its address's local part unless it was given another, the thread is the conversation's
-  `threadId`, and a view is a folder role, `starred`, `label/<id>`, `folder/<name>` or
-  `search?q=`. Opening a thread is a history step, so a shared link opens the same thread.
+  the account's name, the thread is the conversation's `threadId`, and a view is a folder role, `starred`,
+  `label/<id>`, `folder/<name>` or `search?q=`. Opening a thread is a history step, so a shared link opens the
+  same thread. An address naming no account opens the first account in the owner's order, and one naming no
+  view opens the inbox; removing the open account opens the first account that stands. An account named that the
+  owner does not hold is shown as not found, and no other account opens in its place.
 - **Desktop (1440px):** three regions side by side behind Splitters, each scrolling on its own:
   1. **Mail nav** — the account switch (each account with its unread mark), the folder roles,
      starred, the labels with their colours, the other folders, and the accounts and settings buttons. It
@@ -838,14 +843,14 @@ submission server, with its drafts kept in the store.
   no account yet, from the empty state's create button; on a phone it is a bottom drawer. It holds two
   sections, the accounts and the servers, as tabs at its head:
   - **The accounts** lists the owner's own accounts, each with its address, its incoming and outgoing server by name and
-    a remove action that asks first, and adds one. The form asks the address, a name that may be left empty, the
+    a remove action that asks first, and adds one. The form asks the address, the name, the
     incoming server and the outgoing server, each bmo-ui's one select over the servers the owner reaches —
     their organisation's first, each under the name of the company or unit holding it, then the platform's,
     then their own — and then the fields the kind declares: a login that may be left empty and the password in
     a password box. The kind is the one whose incoming protocol is the chosen incoming server's, so a person
     never picks a protocol. Each select ends with a new server, which opens the server form over the account
     form and chooses the server it keeps.
-  - A kind that signs in by authorization offers one button, which opens the provider's page; the
+  - A kind that signs in by authorization asks the name and offers one button, which opens the provider's page; the
     browser comes back to the mail screen, which finishes the adding with what the provider answered.
   - Adding signs in before anything is kept; a refused sign-in, a name taken, a server not reached or a kind not
     offered is said in the form by its refusal's words, and an account added opens.

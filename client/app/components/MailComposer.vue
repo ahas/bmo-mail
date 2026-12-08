@@ -111,7 +111,9 @@ let writing: Promise<unknown> = Promise.resolve();
 let settling: ReturnType<typeof setTimeout> | null = null;
 const SETTLE_MS = 800;
 
-const account = computed(() => props.accounts.find((one) => one.address === draft.value?.from.address)?.name ?? props.accounts[0]?.name ?? "");
+// The account the draft lives in, as the service names it; a draft of an account that no longer stands is
+// refused there as not found.
+const account = computed(() => draft.value?.accountName ?? "");
 const api = computed(() => mailApi(account.value));
 const title = computed(() => (draft.value?.subject ?? "").trim() || t("mail.title.new_mail"));
 const formProps = computed(() => ({ accounts: props.accounts, api: api.value, sending: sending.value, uploading: uploading.value, status: status.value, failure: failure.value }));

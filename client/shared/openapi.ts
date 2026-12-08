@@ -742,10 +742,10 @@ export interface components {
         };
         /** @description An account to add: by password from its fields, or by an authorization's answer. */
         NewAccount: {
-            /** @description Where none is given, the kind whose incoming protocol is the incoming server's. */
-            kind?: string | null;
-            /** @description The address's local part where none is given. */
-            name?: string | null;
+            /** @description The kind of account, one the service declares. */
+            kind: string;
+            /** @description The name it is kept under among its owner's accounts. */
+            name: string;
             /** @description Required for a kind that signs in by password. */
             address?: string | null;
             /**

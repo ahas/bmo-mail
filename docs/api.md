@@ -71,7 +71,7 @@ flowchart TD
 
 | Key | What it is |
 |---|---|
-| `{accountName}` | An account's name, unique among its owner's accounts and matched without regard to case: its address's local part unless it was given another. Of two accounts of one name a caller reaches, the one they own is named. |
+| `{accountName}` | An account's name, unique among its owner's accounts and matched without regard to case, as it was given when the account was added or renamed. Of two accounts of one name a caller reaches, the one they own is named. |
 | `{authorizationId}` | An authorization's id: opaque, given when the authorization is started. |
 | `{folderName}` | A folder's full name on the server, its hierarchy delimiter and all, percent-encoded in the path. |
 | `{messageId}` | A message's id: opaque, naming its folder and its UID there, which on a POP3 account is the number the service gave it (`docs/mail.md`, 「A POP3 account」). It stands as long as the message stays in that folder; a move gives the message a new one. |
@@ -99,7 +99,7 @@ alone (「Who checks what」).
 |---|---|---|
 | `GET /account-kinds` | | a page of the kinds the service declares, one for each adapter built into it |
 | `GET /accounts` | query `after?`, `limit?` | a page of the owner's accounts, in their order |
-| `POST /accounts` | `kind?`, `name?`, `address?`, `incomingServer?`, `outgoingServer?`, `settings?`, `secrets?`, `authorization?` | 201, the account, once it signed in |
+| `POST /accounts` | `kind`, `name`, `address?`, `incomingServer?`, `outgoingServer?`, `settings?`, `secrets?`, `authorization?` | 201, the account, once it signed in |
 | `GET /accounts/{accountName}` | | the account |
 | `PATCH /accounts/{accountName}` | any of `name`, `position`, `address`, `incomingServer`, `outgoingServer`, `settings`, `secrets` | the account |
 | `DELETE /accounts/{accountName}` | | 204; the account is forgotten with everything the store holds for it |
@@ -135,20 +135,20 @@ alone (「Who checks what」).
   a string), `incomingServer` and `outgoingServer` (the servers' ids, null for a kind that names none),
   `unreadCount` (its inbox's unread messages) and `reachable` (its server answered; where it did not, the count
   is 0). Its secrets are never answered.
+- **Adding an account** names its `kind` and its `name`, each required: a body leaving either out is refused 400
+  `bad-request` naming the field, and the service never infers a kind from a server or a name from an address.
 - **Adding an account by password:** `address` (required), `incomingServer` and `outgoingServer` (required for a
   kind that names servers: ids of servers the owner reaches, 「Servers」; one the owner does not reach is refused
   422 `unknown-server`, and an incoming server of another protocol than the kind's, or an outgoing server that is
-  no `smtp`, 422 `server-mismatch`), `kind` (where none is given, the kind whose `servers.incoming` is the
-  incoming server's protocol), `settings` and `secrets` (by field name, each a string; a required field missing,
-  or a field the kind does not declare there, is refused 400 `bad-request`) and `name` (the address's local
-  part where none is given). A name taken among the owner's accounts is refused 409 `conflict`. The service then signs in, and an account whose servers did not take its login is
+  no `smtp`, 422 `server-mismatch`), and `settings` and `secrets` (by field name, each a string; a required field
+  missing, or a field the kind does not declare there, is refused 400 `bad-request`). A name taken among the owner's accounts is refused 409 `conflict`. The service then signs in, and an account whose servers did not take its login is
   refused 422 `sign-in-failed` with nothing of it kept. A service with no key file refuses 503 `not-ready`
   (`docs/mail.md`, 「Accounts and credentials」). The account is placed after the owner's others.
 - **Adding an account by authorization** is two steps. `POST /authorizations` names the `kind` and
   `returnTo`, the address the provider sends the browser back to, and answers `id`, `kind`, `url` (the
   provider's page to send the browser to) and `expiresAt`; the service holds it for ten minutes, for that owner
   alone. The browser comes back to `returnTo` with the provider's answer in its query, and `POST /accounts`
-  with `kind`, `name?` and `authorization`, `{"id", "answer"}`, `answer` that query as an object of strings,
+  with `kind`, `name` and `authorization`, `{"id", "answer"}`, `answer` that query as an object of strings,
   finishes it: the adapter takes the tokens, reads the account's address from the provider and the account is
   kept. An authorization that is not the owner's, has run out or was used is refused 422
   `unknown-authorization`; `POST /authorizations` for a kind that signs in by password is refused 422
@@ -514,7 +514,7 @@ The words the service writes into a message are its own pack: one TOML file to a
 `wording/<language>.toml` under the settings folder, chosen by the setting `wording.language`. The repository
 ships four and builds them in: Korean `ko`, English `en`, Japanese `ja` and Simplified Chinese `zh-CN`. A
 service whose settings folder holds no file for its language writes the words shipped in it, and the Korean
-ones where none are. A key holding `{name}` takes that value.
+ones where none are; a file that stands there but cannot be read stops the start. A key holding `{name}` takes that value.
 
 | Key | Where it is written |
 |---|---|
@@ -786,7 +786,7 @@ tool」 names.
 The settings are read at start in layers, each overriding the one before: the defaults, which are the
 repository's own `settings.toml` built into the binary; then `settings.toml` and `settings.local.toml` where
 they stand in the settings folder, the one `BMO_MAIL_SETTINGS` names, else the folder above the one holding the
-binary (a deployment's root); then `BMO_MAIL_<TABLE>__<KEY>` in the environment. A relative path is read from
+binary (a deployment's root), the start stopping where neither is found; then `BMO_MAIL_<TABLE>__<KEY>` in the environment. A relative path is read from
 the settings folder.
 
 | Table | Key | What it is | Default |
