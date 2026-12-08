@@ -227,8 +227,8 @@ function addAccount(state: StandIn, sent: NewMailAccount): Answer {
   const address = sent.address ?? "";
   const added: MailAccount = {
     ...ACCOUNT_BODY,
-    name: sent.name ?? address.split("@")[0]!,
-    kind: sent.kind ?? ACCOUNT_BODY.kind,
+    name: sent.name,
+    kind: sent.kind,
     address,
     position: state.accounts.length + 1,
     incomingServer: incoming.id,

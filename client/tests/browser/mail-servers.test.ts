@@ -200,6 +200,7 @@ for (const width of WIDTHS) {
       // made through the select's new-server entry, which opens the form on SMTP and chooses what it keeps.
       await press(page, width, dialog.getByRole("tab", { name: words.mail.label.tab_accounts }));
       await dialog.getByLabel(words.mail.label.account_address).fill(ADDRESS);
+      await dialog.getByLabel(words.mail.label.account_name).fill("new");
 
       const incoming = dialog.locator(`button[aria-label="${words.mail.label.incoming_server}"]`);
       const outgoing = dialog.locator(`button[aria-label="${words.mail.label.outgoing_server}"]`);
@@ -224,7 +225,7 @@ for (const width of WIDTHS) {
       const ownId = state.servers.find((one) => one.host === OWN_HOST)!.id;
       const smtpId = state.servers.find((one) => one.host === NEW_SMTP_HOST)!.id;
 
-      expect(state.added[0]).toMatchObject({ kind: "imap-smtp", address: ADDRESS, incomingServer: ownId, outgoingServer: smtpId, secrets: { password: "secret" } });
+      expect(state.added[0]).toMatchObject({ kind: "imap-smtp", name: "new", address: ADDRESS, incomingServer: ownId, outgoingServer: smtpId, secrets: { password: "secret" } });
       await dialog.waitFor({ state: "detached" });
       await page.waitForURL(/\/mail\/new\/inbox$/);
 
