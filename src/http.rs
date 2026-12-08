@@ -23,14 +23,14 @@ use crate::accounts::Accounts;
 use crate::accounts::authorizations::Authorizations;
 use crate::adapters::{Context, Mailboxes};
 use crate::avatars::Avatars;
-use crate::console::{self, SCREEN_ROLE};
+use crate::console;
 use crate::events::Events;
+use crate::relations::Relations;
 use crate::secrets::Secrets;
 use crate::servers::Servers;
 use crate::servers::organisation::Organisation;
 use crate::settings::Settings;
 use crate::store::Store;
-use crate::wire::Role;
 use crate::wording::Wording;
 use crate::writing::send::Sends;
 
@@ -87,14 +87,13 @@ pub struct Operation {
 pub enum Guard {
   /// The service's token alone: a route the screen does not use.
   Token,
-  /// The service's token or the console's credential, an `Owner-Role` allowing the screen's role and an
-  /// `Owner-Key`: every route the screen uses.
+  /// The service's token or the console's credential, and an `Owner-Key`: every route the screen uses.
   Screen,
   /// The service's token or the account service's credential for the platform's system mail, and no owner.
   SystemMail,
-  /// The service's token, or the console's credential with `Owner-Role` `administrator`: a removal of an owner or
-  /// a unit (`docs/api.md`, 「Removing an owner」).
-  Administrator,
+  /// The service's token or the console's credential, and an `Owner-Key`, on a route the screen does not use: a
+  /// removal of an owner or a unit (`docs/api.md`, 「Removing an owner」), which asks the key's relation itself.
+  Console,
 }
 
 /// One route the service answers, registered beside its answer with `bmo_mail::route!`.
@@ -185,8 +184,6 @@ pub const FORBIDDEN: &str = "forbidden";
 
 /// The header the caller names the owner key it acts for in.
 pub const OWNER_KEY: &str = "owner-key";
-/// The header the caller names the role the reader holds in.
-pub const OWNER_ROLE: &str = "owner-role";
 /// The longest an owner key may be.
 const OWNER_KEY_LONGEST: usize = 200;
 
@@ -303,6 +300,8 @@ pub struct Standing {
   pub servers: Servers,
   /// The account service, asked who offers which server.
   pub organisation: Organisation,
+  /// The account service, asked who reaches what the service keeps.
+  pub relations: Relations,
 }
 
 impl Standing {
@@ -312,6 +311,7 @@ impl Standing {
     let events = Events::new(store.pool().clone());
     let servers = Servers::new(store.pool().clone());
     let organisation = Organisation::new(&settings);
+    let relations = Relations::new(&settings);
     Self {
       settings,
       store,
@@ -324,6 +324,7 @@ impl Standing {
       avatars: Avatars::default(),
       servers,
       organisation,
+      relations,
     }
   }
 
@@ -423,49 +424,9 @@ fn header_of<'a>(request: &'a Request, name: &str) -> &'a str {
   request.headers().get(name).and_then(|value| value.to_str().ok()).unwrap_or_default()
 }
 
-/// Whether a call to a route the screen uses carries what the console sets for a reader who may open the
-/// screen: an `Owner-Role` allowing the screen's role, and an `Owner-Key`.
-fn screen_reader(request: &Request) -> Result<(), Refused> {
-  let allowed = Role::named(header_of(request, OWNER_ROLE)).is_some_and(|held| held.allows(SCREEN_ROLE));
-
-  if !allowed {
-    return Err(
-      Refused::forbidden(format!(
-        "the request names no role allowing the screen's, {}",
-        SCREEN_ROLE.as_str()
-      ))
-      .who_may(format!("a reader holding the role {} or one above it", SCREEN_ROLE.as_str()))
-      .next("Call through the console signed in as a reader holding that role, which sets Owner-Role."),
-    );
-  }
-
-  if header_of(request, OWNER_KEY).is_empty() {
-    return Err(no_owner_key());
-  }
-
-  Ok(())
-}
-
-/// Refuses a removal the console's credential carries for anyone but the administrator; the service's token
-/// passes.
-fn administrator(standing: &Standing, request: &Request) -> Result<(), Refused> {
-  let token = &standing.settings.server.token;
-  let service = request
-    .headers()
-    .get(header::AUTHORIZATION)
-    .and_then(|value| value.to_str().ok())
-    .and_then(|value| value.strip_prefix("Bearer "))
-    .is_some_and(|presented| !token.is_empty() && presented == token);
-
-  if service || header_of(request, OWNER_ROLE) == ADMINISTRATOR {
-    Ok(())
-  } else {
-    Err(
-      Refused::forbidden("a removal is the platform administrator's alone")
-        .who_may("the platform administrator, by the service's token or a console call with Owner-Role administrator")
-        .next("Ask the platform administrator to remove the owner or the unit."),
-    )
-  }
+/// Whether a call carries the owner key it acts for, which the console sets for the person signed in.
+fn owner_named(request: &Request) -> Result<(), Refused> {
+  if header_of(request, OWNER_KEY).is_empty() { Err(no_owner_key()) } else { Ok(()) }
 }
 
 /// The refusal of a request that names no owner key to act for.
@@ -474,9 +435,6 @@ fn no_owner_key() -> Refused {
     .who_may("a call naming the owner it acts for in Owner-Key")
     .next("Call through the console, which sets Owner-Key, or name the owner key in Owner-Key.")
 }
-
-/// The role a console call names to reach a removal.
-const ADMINISTRATOR: &str = "administrator";
 
 /// Whether a request carries as its bearer the service's token, or on a route the screen uses the console's
 /// credential; an empty token or credential lets nobody in.
@@ -493,7 +451,7 @@ fn authorized(standing: &Standing, request: &Request, guard: Guard) -> bool {
   let accepted = |expected: &str| !expected.is_empty() && presented == expected;
 
   accepted(&settings.server.token)
-    || (matches!(guard, Guard::Screen | Guard::Administrator) && accepted(&settings.console.token))
+    || (matches!(guard, Guard::Screen | Guard::Console) && accepted(&settings.console.token))
     || (guard == Guard::SystemMail
       && settings.system_mail.credential().is_some_and(|credential| accepted(&credential)))
 }
@@ -536,14 +494,8 @@ pub fn router(standing: Arc<Standing>) -> Result<Router, Vec<String>> {
           .into_response();
       }
 
-      if route.operation().guard == Guard::Screen
-        && let Err(refused) = screen_reader(&request)
-      {
-        return refused.into_response();
-      }
-
-      if route.operation().guard == Guard::Administrator
-        && let Err(refused) = administrator(&standing, &request)
+      if matches!(route.operation().guard, Guard::Screen | Guard::Console)
+        && let Err(refused) = owner_named(&request)
       {
         return refused.into_response();
       }

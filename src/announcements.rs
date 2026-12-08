@@ -32,7 +32,7 @@ pub async fn message_now(
     Ok(Some(read)) => {
       let member = message(&account.name, read);
 
-      standing.events.publish(kind, &account.owner, Some(&account.name), &member).await;
+      standing.events.publish(kind, account.into(), &member).await;
       true
     }
     Ok(None) => true,
@@ -47,10 +47,7 @@ pub async fn message_now(
 pub async fn message_gone(standing: &Standing, account: &Account, at: &MailRef) {
   let gone = json!({ "accountName": account.name, "id": message_id(at) });
 
-  standing
-    .events
-    .publish(MESSAGE_DELETED, &account.owner, Some(&account.name), &gone)
-    .await;
+  standing.events.publish(MESSAGE_DELETED, account.into(), &gone).await;
 }
 
 /// Says a folder's counts may have moved, with the folder as it now stands.
@@ -59,10 +56,7 @@ pub async fn folder_now(standing: &Standing, mailbox: &dyn Mailbox, account: &Ac
     Ok(Some((index, state))) => {
       let member = folder(&account.name, index, state);
 
-      standing
-        .events
-        .publish(FOLDER_CHANGED, &account.owner, Some(&account.name), &member)
-        .await;
+      standing.events.publish(FOLDER_CHANGED, account.into(), &member).await;
     }
     Ok(None) => {}
     Err(why) => eprintln!("mail: a folder's change could not be read for the event stream: {why:?}"),

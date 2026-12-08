@@ -20,15 +20,17 @@ use bmo_mail::settings::Settings;
 use bmo_mail::store::Store;
 use bmo_mail::wire::{
   DraftPatch, EventQuery, Fields, Mailbox, Message, MessagePatch, MessageQuery, NewAccount, NewDraft,
-  NewLabel, NewReceipt, NewRule, NewRuleRun, NewSend, NewServer, PartKind, Protocol, Role, RuleMatching,
+  NewLabel, NewReceipt, NewRule, NewRuleRun, NewSend, NewServer, PartKind, Protocol, RuleMatching,
   Security, SendState,
 };
 use bmo_mail::wording::Wording;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
+use crate::relations::stand_in;
+
 const TOKEN: &str = "test-token";
-const OWNER: &str = "owner-one";
+const OWNER: &str = "21";
 const PASSWORD: &str = "stand-in";
 /// How often the watcher polls in these tests, so a poll's seconds go and what it checks still holds.
 const POLL_MS: &str = "20";
@@ -81,11 +83,13 @@ fn scratch(name: &str) -> PathBuf {
   folder
 }
 
-fn settings(folder: &Path) -> Settings {
-  let environment = HashMap::from([
+fn settings(folder: &Path, account_service: &[(&str, String)]) -> Settings {
+  let mut environment = HashMap::from([
     ("BMO_MAIL_SERVER__TOKEN".to_owned(), TOKEN.to_owned()),
     ("BMO_MAIL_POP3__POLL_MS".to_owned(), POLL_MS.to_owned()),
   ]);
+
+  environment.extend(account_service.iter().map(|(key, value)| ((*key).to_owned(), value.clone())));
 
   Settings::read(folder, Some(environment)).expect("the settings read")
 }
@@ -290,7 +294,8 @@ struct Fixture {
 
 async fn fixture(name: &str, messages: &[(&str, &str)], bare: bool) -> Fixture {
   let folder = scratch(name);
-  let settings = settings(&folder);
+  let (_relations, account_service) = stand_in().await;
+  let settings = settings(&folder, &account_service);
   let store = Store::open(&settings.store.path).await.expect("the store opens");
   let wording = Wording::load(&settings).expect("the words load");
   let standing = Arc::new(Standing::new(settings, store, wording, Some(Secrets::new(&[7; 32]))));
@@ -307,7 +312,7 @@ async fn fixture(name: &str, messages: &[(&str, &str)], bare: bool) -> Fixture {
   }));
   let submitted = Arc::new(Mutex::new(Submitted::default()));
   let (pop3, smtp) = stand_ins(Arc::clone(&drop), Arc::clone(&submitted)).await;
-  let client = MailClient::new(address, TOKEN).acting_for(OWNER, Role::Member);
+  let client = MailClient::new(address, TOKEN).acting_for(OWNER);
   let (pop3, smtp) = (pop3.to_string(), smtp.to_string());
 
   let own = |protocol: Protocol, port: &str| NewServer {

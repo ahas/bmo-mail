@@ -51,8 +51,8 @@ bytes = 32
 encoding = "base64"
 
 # The store and the staging folder stand under the data root; no accounts file is imported, so
-# mailboxes are added on the console; the administrator is the owner's account on the account
-# service. The hosted tool's upstreams are named by their tokens outright; the node service and
+# mailboxes are added on the console; the accounts' owner key is the owner's account on the
+# account service. The hosted tool's upstreams are named by their tokens outright; the node service and
 # the page-token service stay unnamed, so a person's sent Outlook mail is not read. (The machine
 # has since gained node, page-token, ms-teams and system-mail values by hand, and moved tokens to
 # files; that drift is in the migration report, not chosen away here.)
@@ -67,7 +67,7 @@ token = "{{token.mail.service}}"
 path = "{{data_root}}/mail/mail.db"
 
 [accounts]
-administrator = "{{value.web.owner-account}}"
+owner = "{{value.web.owner-account}}"
 
 [secrets]
 key_file = "{{data_root}}/env/mail-secrets.key"

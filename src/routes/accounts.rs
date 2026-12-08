@@ -17,7 +17,10 @@ use crate::announcements::{ACCOUNT_CHANGED, ACCOUNT_CREATED, ACCOUNT_DELETED};
 use crate::http::{
   Answer, Call, Guard, Operation, Refused, Route, Standing, answer, inline, nothing, schema,
 };
-use crate::routes::requests::{Asked, MailFault, address_shaped, owned_account};
+use crate::relations::account_object;
+use crate::routes::requests::{
+  Asked, MailFault, address_shaped, owned_account, reached_account, reached_accounts,
+};
 use crate::routes::servers::reached_server;
 use crate::servers::MailServer;
 use crate::wire::{
@@ -48,11 +51,28 @@ async fn member(standing: &Standing, account: &Account) -> crate::wire::Account 
   }
 }
 
-/// Every account of the owner as a member, the accounts asked side by side.
+/// Every account the owner key reaches as a member, the accounts asked side by side.
 async fn members(standing: &Standing, owner: &str) -> Result<Vec<crate::wire::Account>, Refused> {
-  let accounts = standing.accounts.list(owner).await?;
+  let accounts = reached_accounts(standing, owner).await?;
 
-  Ok(join_all(accounts.iter().map(|account| member(standing, account))).await)
+  Ok(join_all(accounts.iter().map(|(account, _)| member(standing, account))).await)
+}
+
+/// Writes the owner the owner of a new account on the account service and records it, or forgets the account
+/// again where the relation could not be written, since an account nobody holds is reached by nobody.
+async fn related(standing: &Standing, owner: &str, added: &Account) -> Result<(), MailFault> {
+  let object = account_object(added.id);
+  let written = match standing.relations.own(owner, &object).await {
+    Ok(()) => standing.accounts.related(added.id, owner).await,
+    Err(fault) => Err(fault),
+  };
+
+  if written.is_err() {
+    let _ = standing.relations.forget(&object).await;
+    standing.accounts.remove(added).await?;
+  }
+
+  written
 }
 
 /// An address as an account keeps it, or a refusal where it is not one.
@@ -331,12 +351,16 @@ impl Route for CreateAccount {
         }
       };
 
-      standing.accounts.add(&owner, &keeping).await
+      let added = standing.accounts.add(&owner, &keeping).await?;
+
+      related(&standing, &owner, &added).await?;
+
+      Ok::<_, MailFault>(added)
     }
     .await?;
     let made = member(&standing, &added).await;
 
-    standing.events.publish(ACCOUNT_CREATED, &owner, Some(&added.name), &made).await;
+    standing.events.publish(ACCOUNT_CREATED, (&added).into(), &made).await;
 
     Ok(answer(StatusCode::CREATED, &made))
   }
@@ -364,7 +388,7 @@ impl Route for ReadAccount {
   };
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let account = owned_account(&mut call).await?;
+    let account = reached_account(&mut call).await?;
 
     Ok(answer(StatusCode::OK, &member(call.standing(), &account).await))
   }
@@ -400,6 +424,7 @@ impl Route for ChangeAccount {
   };
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let owner = call.owner()?;
     let patch: AccountPatch = call.body().await?;
     let account = owned_account(&mut call).await?;
     let standing = Arc::clone(call.standing());
@@ -452,7 +477,7 @@ impl Route for ChangeAccount {
 
         changed.incoming = changed_server(
           &standing,
-          &account.owner,
+          &owner,
           patch.incoming_server,
           &account.incoming,
           protocols.map(|one| one.incoming),
@@ -460,7 +485,7 @@ impl Route for ChangeAccount {
         .await?;
         changed.outgoing = changed_server(
           &standing,
-          &account.owner,
+          &owner,
           patch.outgoing_server,
           &account.outgoing,
           protocols.map(|one| one.outgoing),
@@ -474,10 +499,7 @@ impl Route for ChangeAccount {
     .await?;
     let made = member(&standing, &changed).await;
 
-    standing
-      .events
-      .publish(ACCOUNT_CHANGED, &changed.owner, Some(&changed.name), &made)
-      .await;
+    standing.events.publish(ACCOUNT_CHANGED, (&changed).into(), &made).await;
 
     Ok(answer(StatusCode::OK, &made))
   }
@@ -513,7 +535,7 @@ impl Route for DeleteAccount {
     standing.mailboxes.forget(account.id).await;
     standing
       .events
-      .publish(ACCOUNT_DELETED, &account.owner, Some(&account.name), &json!({ "name": account.name }))
+      .publish(ACCOUNT_DELETED, (&account).into(), &json!({ "name": account.name }))
       .await;
 
     Ok(nothing())

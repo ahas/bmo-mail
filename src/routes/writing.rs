@@ -382,9 +382,7 @@ impl Route for CreateSend {
       };
       let send =
         queue_send(standing, Arc::clone(&mail.mailbox), &mail.account, &new.draft_id, send_at).await?;
-      let owner = &mail.account.owner;
-
-      mail.standing.events.publish(SEND_CHANGED, owner, Some(mail.name()), &send).await;
+      mail.standing.events.publish(SEND_CHANGED, (&mail.account).into(), &send).await;
 
       Ok(answer(StatusCode::CREATED, &send))
     })
@@ -456,9 +454,7 @@ impl Route for CancelSend {
         return Err(Asked::not_found("no send has that id").into());
       };
       let send = cancelled?;
-      let owner = &mail.account.owner;
-
-      mail.standing.events.publish(SEND_CHANGED, owner, Some(mail.name()), &send).await;
+      mail.standing.events.publish(SEND_CHANGED, (&mail.account).into(), &send).await;
       forget_later(Arc::clone(&mail.standing), id);
 
       Ok(nothing())

@@ -14,23 +14,30 @@ use axum::routing::{get, put};
 use bmo_mail::accounts::Keeping;
 use bmo_mail::client::{ClientFailure, MailClient};
 use bmo_mail::http::{Standing, router};
+use bmo_mail::relations::server_object;
 use bmo_mail::secrets::Secrets;
 use bmo_mail::settings::Settings;
 use bmo_mail::store::Store;
 use bmo_mail::wire::{
-  Direction, Fields, NewAccount, NewServer, NewServerTest, NewSystemMail, Protocol, Role, Security,
-  ServerAuth, ServerPatch, ServerQuery,
+  Direction, Fields, NewAccount, NewServer, NewServerTest, NewSystemMail, Protocol, Security, ServerAuth,
+  ServerPatch, ServerQuery,
 };
 use bmo_mail::wording::Wording;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
+use crate::relations::{Relations, routes};
+
 const TOKEN: &str = "test-token";
 const SYSTEM_TOKEN: &str = "system-mail-token";
 /// The head of the company, who writes its link; a person of its unit, who writes nothing.
 const HEAD: &str = "7";
 const MEMBER: &str = "8";
+/// The person who writes the platform's link; one the chain knows no path of; one holding nothing.
+const PLATFORM_WRITER: &str = "6";
+const STRANGER: &str = "99";
+const SOMEONE_ELSE: &str = "9";
 
 fn provider() {
   let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
@@ -136,8 +143,9 @@ fn forbidden() -> Response {
 }
 
 /// The account service as the servers ask it: one company, `unit:1`, with a unit under it, `unit:2`; the head
-/// writes the company's link, the administrator, `0`, the platform's, and the member nothing.
-async fn account_service(chain: Shared) -> String {
+/// writes the company's link, the platform's writer the platform's and both units', and the member nothing; and the
+/// relations it holds.
+async fn account_service(chain: Shared) -> (String, Relations) {
   async fn declare() -> Json<Value> {
     Json(json!({}))
   }
@@ -145,7 +153,7 @@ async fn account_service(chain: Shared) -> String {
   async fn resolve(State(chain): State<Shared>, Query(query): Query<HashMap<String, String>>) -> Response {
     let person = query.get("person").cloned().unwrap_or_default();
 
-    if person == "stranger" {
+    if person == STRANGER {
       return (StatusCode::NOT_FOUND, Json(json!({ "code": "not-found", "error": "no such person" })))
         .into_response();
     }
@@ -161,7 +169,8 @@ async fn account_service(chain: Shared) -> String {
   }
 
   fn writes(link: &str, owner: &str) -> bool {
-    (link == "platform" && owner == "0") || (link.starts_with("unit:") && (owner == HEAD || owner == "0"))
+    (link == "platform" && owner == PLATFORM_WRITER)
+      || (link.starts_with("unit:") && (owner == HEAD || owner == PLATFORM_WRITER))
   }
 
   async fn entry(UrlPath(link): UrlPath<String>, headers: HeaderMap) -> Response {
@@ -198,19 +207,21 @@ async fn account_service(chain: Shared) -> String {
     .route("/chain/kinds/mail.servers/links/{link}/value", put(value))
     .route("/users/{user}/unit", get(unit_of))
     .with_state(chain);
+  let relations = Relations::default();
+  let app = app.merge(routes(Arc::clone(&relations)));
   let listener = TcpListener::bind("127.0.0.1:0").await.expect("the stand-in listens");
   let address = format!("http://{}", listener.local_addr().expect("the address is known"));
 
   tokio::spawn(async move { axum::serve(listener, app).await });
 
-  address
+  (address, relations)
 }
 
 #[tokio::test]
 async fn an_owner_reaches_their_organisations_servers_first_and_an_account_chooses_among_them() {
   let folder = scratch("reach");
   let chain: Shared = Arc::default();
-  let accounts_address = account_service(Arc::clone(&chain)).await;
+  let (accounts_address, relations) = account_service(Arc::clone(&chain)).await;
   let (standing, address) = service(
     &folder,
     &[
@@ -219,8 +230,8 @@ async fn an_owner_reaches_their_organisations_servers_first_and_an_account_choos
     ],
   )
   .await;
-  let as_who = |owner: &str| MailClient::new(&address, TOKEN).acting_for(owner, Role::Member);
-  let (admin, head, member) = (as_who("0"), as_who(HEAD), as_who(MEMBER));
+  let as_who = |owner: &str| MailClient::new(&address, TOKEN).acting_for(owner);
+  let (platform_writer, head, member) = (as_who(PLATFORM_WRITER), as_who(HEAD), as_who(MEMBER));
   let port = closed_port();
 
   let company = head
@@ -228,7 +239,10 @@ async fn an_owner_reaches_their_organisations_servers_first_and_an_account_choos
     .await
     .expect("the head keeps one");
   let team_smtp = head.create_server(&plain(Protocol::Smtp, port, Some("unit:2"))).await.unwrap();
-  let platform = admin.create_server(&plain(Protocol::Smtp, port, Some("platform"))).await.unwrap();
+  let platform = platform_writer
+    .create_server(&plain(Protocol::Smtp, port, Some("platform")))
+    .await
+    .unwrap();
   let own = member
     .create_server(&plain(Protocol::Pop3, port, None))
     .await
@@ -318,8 +332,7 @@ async fn an_owner_reaches_their_organisations_servers_first_and_an_account_choos
     secrets: Some(Fields::from([("password".to_owned(), "secret".to_owned())])),
     authorization: None,
   };
-  let stranger_own =
-    as_who("someone-else").create_server(&plain(Protocol::Imap, port, None)).await.unwrap();
+  let stranger_own = as_who(SOMEONE_ELSE).create_server(&plain(Protocol::Imap, port, None)).await.unwrap();
 
   assert_eq!(
     refused(member.create_account(&adding(company.id, team_smtp.id)).await.unwrap_err()),
@@ -346,7 +359,7 @@ async fn an_owner_reaches_their_organisations_servers_first_and_an_account_choos
   );
   chain.lock().unwrap().locked_by = None;
 
-  let stranger = as_who("stranger").servers(&ServerQuery::default()).await.unwrap();
+  let stranger = as_who(STRANGER).servers(&ServerQuery::default()).await.unwrap();
 
   assert_eq!(stranger.items.iter().map(|one| one.id).collect::<Vec<_>>(), [platform.id]);
 
@@ -370,9 +383,32 @@ async fn an_owner_reaches_their_organisations_servers_first_and_an_account_choos
   assert_eq!(member.server(own.id).await.unwrap().account_count, 1);
   assert_eq!(refused(member.delete_server(own.id).await.unwrap_err()), (409, "server-in-use".into()));
   assert_eq!(
-    refused(as_who("someone-else").server(own.id).await.unwrap_err()),
+    refused(as_who(SOMEONE_ELSE).server(own.id).await.unwrap_err()),
     (404, "not-found".into())
   );
+
+  // An own server given to a person, or to a unit they stand in, is reached by them and changed by its owner alone.
+  relations.lock().unwrap().place(&format!("user:{SOMEONE_ELSE}"), "unit:3");
+  relations.lock().unwrap().grant("unit:3", "member", &server_object(own.id));
+
+  let given = as_who(SOMEONE_ELSE);
+  let reached: Vec<(i64, bool)> = given
+    .servers(&ServerQuery::default())
+    .await
+    .unwrap()
+    .items
+    .iter()
+    .filter(|one| one.holder.link == "own")
+    .map(|one| (one.id, one.may_change))
+    .collect();
+
+  assert_eq!(reached, [(stranger_own.id, true), (own.id, false)]);
+  assert_eq!(given.server(own.id).await.expect("a given server is reached").id, own.id);
+  assert_eq!(
+    refused(given.change_server(own.id, &ServerPatch::default()).await.unwrap_err()),
+    (403, "forbidden".into())
+  );
+  assert_eq!(refused(given.delete_server(own.id).await.unwrap_err()), (403, "forbidden".into()));
 
   let renamed = member
     .change_server(
@@ -426,11 +462,16 @@ async fn an_owner_reaches_their_organisations_servers_first_and_an_account_choos
 }
 
 #[tokio::test]
-async fn without_an_account_service_only_an_owners_own_servers_stand() {
+async fn without_an_account_service_no_server_is_reached() {
   let folder = scratch("alone");
   let (_standing, address) = service(&folder, &[]).await;
-  let one = MailClient::new(&address, TOKEN).acting_for("one", Role::Member);
-  let own = one.create_server(&plain(Protocol::Imap, closed_port(), None)).await.unwrap();
+  let one = MailClient::new(&address, TOKEN).acting_for(MEMBER);
+
+  assert_eq!(
+    refused(one.create_server(&plain(Protocol::Imap, closed_port(), None)).await.unwrap_err()),
+    (503, "not-ready".into()),
+    "who holds an own server is the account service's to say"
+  );
 
   assert_eq!(
     refused(
@@ -442,15 +483,8 @@ async fn without_an_account_service_only_an_owners_own_servers_stand() {
     (503, "not-ready".into())
   );
   assert_eq!(
-    one
-      .servers(&ServerQuery::default())
-      .await
-      .unwrap()
-      .items
-      .iter()
-      .map(|s| s.id)
-      .collect::<Vec<_>>(),
-    [own.id]
+    refused(one.servers(&ServerQuery::default()).await.unwrap_err()),
+    (503, "not-ready".into())
   );
   assert_eq!(
     refused(
@@ -548,7 +582,7 @@ async fn the_account_service_sends_system_mail_through_a_platform_server_with_a_
   std::fs::write(secrets.join("wrong-mailer"), "USERNAME=mailer\nPASSWORD=not-it\n").unwrap();
 
   let chain: Shared = Arc::default();
-  let accounts_address = account_service(chain).await;
+  let (accounts_address, _relations) = account_service(chain).await;
   let (_standing, address) = service(
     &folder,
     &[
@@ -561,9 +595,12 @@ async fn the_account_service_sends_system_mail_through_a_platform_server_with_a_
   .await;
   let kept = Arc::new(Mutex::new(Vec::new()));
   let port = submission(&["mailer the-password"], Arc::clone(&kept)).await;
-  let admin = MailClient::new(&address, TOKEN).acting_for("0", Role::Administrator);
-  let platform = admin.create_server(&plain(Protocol::Smtp, port, Some("platform"))).await.unwrap();
-  let own = admin.create_server(&plain(Protocol::Smtp, port, None)).await.unwrap();
+  let platform_writer = MailClient::new(&address, TOKEN).acting_for(PLATFORM_WRITER);
+  let platform = platform_writer
+    .create_server(&plain(Protocol::Smtp, port, Some("platform")))
+    .await
+    .unwrap();
+  let own = platform_writer.create_server(&plain(Protocol::Smtp, port, None)).await.unwrap();
   let system = MailClient::new(&address, SYSTEM_TOKEN);
 
   assert_eq!(
@@ -573,7 +610,7 @@ async fn the_account_service_sends_system_mail_through_a_platform_server_with_a_
   assert_eq!(
     refused(
       MailClient::new(&address, SYSTEM_TOKEN)
-        .acting_for("0", Role::Member)
+        .acting_for(PLATFORM_WRITER)
         .servers(&ServerQuery::default())
         .await
         .unwrap_err()
@@ -621,8 +658,14 @@ async fn the_account_service_sends_system_mail_through_a_platform_server_with_a_
     (422, "unknown-server".into()),
     "an owner's own server is none of the platform's"
   );
-  let unit = admin.create_server(&plain(Protocol::Smtp, port, Some("unit:1"))).await.unwrap();
-  let incoming = admin.create_server(&plain(Protocol::Imap, port, Some("platform"))).await.unwrap();
+  let unit = platform_writer
+    .create_server(&plain(Protocol::Smtp, port, Some("unit:1")))
+    .await
+    .unwrap();
+  let incoming = platform_writer
+    .create_server(&plain(Protocol::Imap, port, Some("platform")))
+    .await
+    .unwrap();
 
   assert_eq!(
     refused(system.send_system_mail(&mail(unit.id, Some("system-mailer"))).await.unwrap_err()),
@@ -672,7 +715,7 @@ async fn a_system_mail_signs_in_with_the_secret_at_a_unit_address() {
   std::fs::write(secrets.join("units/7/login"), "USERNAME=unit-mailer\nPASSWORD=unit-password\n").unwrap();
 
   let chain: Shared = Arc::default();
-  let accounts_address = account_service(chain).await;
+  let (accounts_address, _relations) = account_service(chain).await;
   let (_standing, address) = service(
     &folder,
     &[
@@ -685,8 +728,11 @@ async fn a_system_mail_signs_in_with_the_secret_at_a_unit_address() {
   .await;
   let kept = Arc::new(Mutex::new(Vec::new()));
   let port = submission(&["mailer the-password", "unit-mailer unit-password"], Arc::clone(&kept)).await;
-  let admin = MailClient::new(&address, TOKEN).acting_for("0", Role::Administrator);
-  let platform = admin.create_server(&plain(Protocol::Smtp, port, Some("platform"))).await.unwrap();
+  let platform_writer = MailClient::new(&address, TOKEN).acting_for(PLATFORM_WRITER);
+  let platform = platform_writer
+    .create_server(&plain(Protocol::Smtp, port, Some("platform")))
+    .await
+    .unwrap();
   let system = MailClient::new(&address, SYSTEM_TOKEN);
   let last_login = || kept.lock().unwrap().last().expect("the stand-in took a mail").0.clone();
 

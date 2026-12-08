@@ -65,9 +65,9 @@ Notes:
   Left out, every attachment stays. A file is put on by `mail_draft_attach`, never here.
 - `mail_draft_attach` reads `path` on the machine this call runs on, where the session's own files stand: a file
   on the person's own PC is out of reach from here. Its bytes go into the draft and stand in no answer. It is
-  the tool's one entry that touches this machine, and it reads it for the deployment's own administrator account
-  alone: for every other person the call is refused before the path is looked at, since a file here is one of
-  the machine and not of the person. Write the draft without the file and say so.
+  the tool's one entry that touches this machine, and it reads it only for a person the account service answers
+  holds `editor` on the machine's files: for every other person the call is refused before the path is looked
+  at, since a file here is one of the machine and not of the person. Write the draft without the file and say so.
 - **A send waits.** Left with no `sendAt` it goes when the account's undo span has run, and `mail_send_cancel`
   takes it back until then. A `sendAt` already past is refused here, since that is the one argument the service
   reads as going at once; a moment still to come is taken where it falls within the span. Once a send has gone it

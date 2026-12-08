@@ -1,6 +1,7 @@
-//! The accounts (`docs/mail.md`, 「Accounts and credentials」; `docs/api.md`, 「Accounts」): their routes, one
-//! owner key never reaching another's, their secrets sealed at rest, and the accounts file imported once into
-//! the administrator's accounts with everything the store held for each address.
+//! The accounts (`docs/mail.md`, 「Accounts and credentials」, 「Who reaches what」; `docs/api.md`, 「Accounts」):
+//! their routes, a person reaching the accounts the account service answers they hold a relation on and no
+//! other, their secrets sealed at rest, and the accounts file imported once into the owner key's accounts with
+//! everything the store held for each address.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -10,19 +11,21 @@ use bmo_mail::accounts::import::{Imported, import_accounts_file};
 use bmo_mail::accounts::{Account, Keeping};
 use bmo_mail::client::{ClientFailure, MailClient};
 use bmo_mail::http::{Standing, router};
+use bmo_mail::relations::account_object;
 use bmo_mail::secrets::{Secrets, SecretsError};
 use bmo_mail::servers::{ServerDraft, ServerFields, keep, own_holder};
 use bmo_mail::settings::Settings;
 use bmo_mail::store::Store;
 use bmo_mail::wire::{
-  AccountPatch, EventQuery, Fields, ListQuery, NewAccount, NewAuthorization, NewServer, Protocol, Role,
-  Security,
+  AccountPatch, EventQuery, Fields, ListQuery, NewAccount, NewAuthorization, NewServer, Protocol, Security,
 };
 use bmo_mail::wording::Wording;
 
+use crate::relations::{Relations, stand_in};
+
 const TOKEN: &str = "test-token";
-const OWNER: &str = "owner-one";
-const OTHER: &str = "owner-two";
+const OWNER: &str = "11";
+const OTHER: &str = "12";
 const KEY: [u8; 32] = [7; 32];
 
 /// Chooses the one crypto provider every TLS client of the service runs on, as the binary does at start.
@@ -102,10 +105,11 @@ async fn unanswered_servers(standing: &Standing, owner: &str) -> (i64, i64) {
   )
 }
 
-/// A service answering on a port of its own, and its standing: `pub` for the other test modules that read these
-/// very routes from behind their own caller.
-pub async fn service(folder: &Path, sealing: bool) -> (Arc<Standing>, String) {
-  let settings = settings(folder, &[]);
+/// A service answering on a port of its own, its standing, and the relations its stand-in account service holds:
+/// `pub` for the other test modules that read these very routes from behind their own caller.
+pub async fn service(folder: &Path, sealing: bool) -> (Arc<Standing>, String, Relations) {
+  let (relations, keys) = stand_in().await;
+  let settings = settings(folder, &keys);
   let store = Store::open(&settings.store.path).await.expect("the store opens");
   let wording = Wording::load(&settings).expect("the words load");
   let secrets = sealing.then(|| Secrets::new(&KEY));
@@ -116,7 +120,7 @@ pub async fn service(folder: &Path, sealing: bool) -> (Arc<Standing>, String) {
 
   tokio::spawn(async move { axum::serve(listener, app).await });
 
-  (standing, address)
+  (standing, address, relations)
 }
 
 /// The status and code a refused call answered.
@@ -129,12 +133,12 @@ fn refused(failure: ClientFailure) -> (u16, String) {
   }
 }
 
-/// An account kept in the store under an owner key, its servers standing at ports that answer nothing: `pub`
-/// for the other test modules, which need a person's own account without signing in anywhere.
+/// An account kept in the store under an owner key, the person it names written its owner on the account
+/// service, its servers standing at ports that answer nothing: `pub` for the other test modules, which need a
+/// person's own account without signing in anywhere.
 pub async fn keep_account(standing: &Standing, owner: &str, name: &str) -> Account {
   let (incoming, outgoing) = unanswered_servers(standing, owner).await;
-
-  standing
+  let kept = standing
     .accounts
     .add(
       owner,
@@ -149,7 +153,16 @@ pub async fn keep_account(standing: &Standing, owner: &str, name: &str) -> Accou
       },
     )
     .await
-    .expect("the account is kept")
+    .expect("the account is kept");
+
+  standing
+    .relations
+    .own(owner, &account_object(kept.id))
+    .await
+    .expect("the owner relation is written");
+  standing.accounts.related(kept.id, owner).await.expect("the relation is recorded");
+
+  kept
 }
 
 #[test]
@@ -178,9 +191,9 @@ fn base64_of(bytes: &[u8]) -> String {
 #[tokio::test]
 async fn the_routes_add_change_and_remove_an_owners_accounts() {
   let folder = scratch("routes");
-  let (standing, address) = service(&folder, true).await;
+  let (standing, address, relations) = service(&folder, true).await;
   let anybody = MailClient::new(&address, TOKEN);
-  let one = MailClient::new(&address, TOKEN).acting_for(OWNER, Role::Member);
+  let one = MailClient::new(&address, TOKEN).acting_for(OWNER);
   let kinds = one.account_kinds().await.expect("the kinds answer");
 
   assert_eq!(
@@ -313,14 +326,23 @@ async fn the_routes_add_change_and_remove_an_owners_accounts() {
   let kinds: Vec<&str> = events.items.iter().map(|event| event.kind.as_str()).collect();
 
   assert!(kinds.contains(&"account.changed") && kinds.contains(&"account.deleted"));
+
+  // The account that went keeps its relation while its events stand in the window, and loses it after.
+  let gone = account_object(1);
+  let owner_of = vec![(format!("user:{OWNER}"), "owner".to_owned())];
+
+  assert_eq!(relations.lock().unwrap().on(&gone), owner_of);
+  assert_eq!(standing.relations.sweep(standing.store.pool(), 0).await.unwrap(), 0);
+  assert_eq!(standing.relations.sweep(standing.store.pool(), i64::MAX).await.unwrap(), 1);
+  assert!(relations.lock().unwrap().on(&gone).is_empty());
 }
 
 #[tokio::test]
 async fn one_owner_key_never_reaches_anothers_accounts() {
   let folder = scratch("owners");
-  let (standing, address) = service(&folder, true).await;
-  let one = MailClient::new(&address, TOKEN).acting_for(OWNER, Role::Member);
-  let other = MailClient::new(&address, TOKEN).acting_for(OTHER, Role::Member);
+  let (standing, address, _relations) = service(&folder, true).await;
+  let one = MailClient::new(&address, TOKEN).acting_for(OWNER);
+  let other = MailClient::new(&address, TOKEN).acting_for(OTHER);
 
   keep_account(&standing, OWNER, "shared").await;
   keep_account(&standing, OTHER, "shared").await;
@@ -373,10 +395,64 @@ async fn one_owner_key_never_reaches_anothers_accounts() {
 }
 
 #[tokio::test]
+async fn a_person_or_a_unit_given_an_account_reaches_it_and_only_its_owner_changes_it() {
+  let folder = scratch("members");
+  let (standing, address, relations) = service(&folder, true).await;
+  let one = MailClient::new(&address, TOKEN).acting_for(OWNER);
+  let other = MailClient::new(&address, TOKEN).acting_for(OTHER);
+  let placed = MailClient::new(&address, TOKEN).acting_for("13");
+  let nobody = MailClient::new(&address, TOKEN).acting_for("not-a-person");
+  let given = keep_account(&standing, OWNER, "given").await;
+
+  keep_account(&standing, OWNER, "kept").await;
+
+  let names = |page: bmo_mail::wire::Page<bmo_mail::wire::Account>| {
+    page.items.into_iter().map(|one| one.name).collect::<Vec<_>>()
+  };
+
+  assert!(names(other.accounts(&ListQuery::default()).await.unwrap()).is_empty());
+
+  {
+    let mut held = relations.lock().unwrap();
+
+    held.grant(&format!("user:{OTHER}"), "member", &account_object(given.id));
+    held.place("user:13", "unit:5");
+    held.grant("unit:5", "member", &account_object(given.id));
+  }
+
+  assert_eq!(names(other.accounts(&ListQuery::default()).await.unwrap()), ["given"]);
+  assert_eq!(names(placed.accounts(&ListQuery::default()).await.unwrap()), ["given"]);
+  assert!(names(nobody.accounts(&ListQuery::default()).await.unwrap()).is_empty());
+  assert_eq!(other.account_of("given").await.expect("a member reads the account").name, "given");
+  assert_eq!(refused(other.account_of("kept").await.unwrap_err()), (404, "not-found".into()));
+
+  let renaming = AccountPatch {
+    name: Some("taken".to_owned()),
+    ..AccountPatch::default()
+  };
+
+  assert_eq!(
+    refused(other.change_account("given", &renaming).await.unwrap_err()),
+    (403, "forbidden".into())
+  );
+  assert_eq!(refused(other.delete_account("given").await.unwrap_err()), (403, "forbidden".into()));
+
+  one.change_account("given", &renaming).await.expect("the owner renames it");
+
+  let seen = other.events(&EventQuery::default()).await.expect("the events answer");
+
+  assert_eq!(
+    seen.items.iter().map(|event| event.kind.as_str()).collect::<Vec<_>>(),
+    ["account.changed"]
+  );
+  assert_eq!(names(placed.accounts(&ListQuery::default()).await.unwrap()), ["taken"]);
+}
+
+#[tokio::test]
 async fn a_service_without_a_key_keeps_no_account() {
   let folder = scratch("unsealed");
-  let (_standing, address) = service(&folder, false).await;
-  let one = MailClient::new(&address, TOKEN).acting_for(OWNER, Role::Member);
+  let (_standing, address, _relations) = service(&folder, false).await;
+  let one = MailClient::new(&address, TOKEN).acting_for(OWNER);
   let adding = NewAccount {
     kind: Some("imap-smtp".to_owned()),
     name: None,
@@ -390,6 +466,18 @@ async fn a_service_without_a_key_keeps_no_account() {
 
   assert!(one.accounts(&ListQuery::default()).await.unwrap().items.is_empty());
   assert_eq!(refused(one.create_account(&adding).await.unwrap_err()), (503, "not-ready".into()));
+}
+
+/// The accounts the store files under an owner key.
+async fn filed_under(standing: &Standing, owner: &str) -> Vec<Account> {
+  standing
+    .accounts
+    .all()
+    .await
+    .unwrap()
+    .into_iter()
+    .filter(|one| one.owner == owner)
+    .collect()
 }
 
 const ACCOUNTS_FILE: &str = "# the stand-in server
@@ -408,14 +496,18 @@ async fn the_accounts_file_is_imported_once_with_what_the_store_held() {
   std::fs::write(&file, ACCOUNTS_FILE).expect("the accounts file is written");
   std::fs::write(&key_file, base64_of(&KEY)).expect("the key file is written");
 
-  let keys = |administrator: &str| {
-    vec![
+  let (relations, service_keys) = stand_in().await;
+  let keys = |owner: &str| {
+    let mut keys = vec![
       ("BMO_MAIL_ACCOUNTS__FILE", file.display().to_string()),
-      ("BMO_MAIL_ACCOUNTS__ADMINISTRATOR", administrator.to_owned()),
+      ("BMO_MAIL_ACCOUNTS__OWNER", owner.to_owned()),
       ("BMO_MAIL_SECRETS__KEY_FILE", key_file.display().to_string()),
-    ]
+    ];
+
+    keys.extend(service_keys.iter().cloned());
+    keys
   };
-  let read = settings(&folder, &keys("administrator"));
+  let read = settings(&folder, &keys("21"));
   let store = Store::open(&read.store.path).await.expect("the store opens");
   let pool = store.pool();
 
@@ -452,7 +544,7 @@ async fn the_accounts_file_is_imported_once_with_what_the_store_held() {
 
   assert_eq!(import_accounts_file(pool, &standing.accounts, &read).await.unwrap(), Imported::Now(2));
 
-  let imported = standing.accounts.list("administrator").await.unwrap();
+  let imported = filed_under(&standing, "21").await;
   let shapes: Vec<(&str, &str, i64)> = imported
     .iter()
     .map(|one| (one.name.as_str(), one.kind.as_str(), one.position))
@@ -477,7 +569,15 @@ async fn the_accounts_file_is_imported_once_with_what_the_store_held() {
     (Protocol::Imap, 993, Security::Tls, Some("imap.example.com"))
   );
   assert_eq!((smtp.draft.protocol, smtp.draft.security), (Protocol::Smtp, Security::None));
-  assert_eq!(imap.owner(), Some("administrator"));
+  assert_eq!(imap.owner(), Some("21"));
+
+  // The settling pass writes the owner relation of each imported account and own server.
+  let settled = standing.relations.settle(pool).await.expect("the relations settle");
+  let first = account_object(imported[0].id);
+
+  assert_eq!((settled.related, settled.unrelated), (4, 0));
+  assert_eq!(relations.lock().unwrap().on(&first), [("user:21".to_owned(), "owner".to_owned())]);
+  assert_eq!(standing.relations.settle(pool).await.unwrap().related, 0);
 
   let sealed: Vec<u8> = sqlx::query_scalar("SELECT secret FROM accounts WHERE name = 'second'")
     .fetch_one(pool)
@@ -498,30 +598,30 @@ async fn the_accounts_file_is_imported_once_with_what_the_store_held() {
     assert_eq!(moved, 1, "the {table} row stays the account's");
   }
 
-  let owned: Option<String> = sqlx::query_scalar("SELECT owner FROM events WHERE account = 'second'")
-    .fetch_one(pool)
-    .await
-    .unwrap();
+  let owned: (Option<String>, Option<i64>) =
+    sqlx::query_as("SELECT owner, account_id FROM events WHERE account = 'second'")
+      .fetch_one(pool)
+      .await
+      .unwrap();
 
-  assert_eq!(owned.as_deref(), Some("administrator"));
+  assert_eq!(owned, (Some("21".to_owned()), Some(imported[1].id)));
 
   std::fs::remove_file(&file).expect("the accounts file goes");
   assert_eq!(import_accounts_file(pool, &standing.accounts, &read).await.unwrap(), Imported::Before);
-  assert_eq!(standing.accounts.list("administrator").await.unwrap().len(), 2);
+  assert_eq!(filed_under(&standing, "21").await.len(), 2);
 
-  let moved_on = settings(&folder, &keys("the-new-administrator"));
+  let moved_on = settings(&folder, &keys("22"));
 
   assert_eq!(
     import_accounts_file(pool, &standing.accounts, &moved_on).await.unwrap(),
     Imported::Before
   );
-  assert!(standing.accounts.list("administrator").await.unwrap().is_empty());
+  assert!(filed_under(&standing, "21").await.is_empty());
 
-  let followed = standing.accounts.list("the-new-administrator").await.unwrap();
+  let followed = filed_under(&standing, "22").await;
 
   assert_eq!(followed.len(), 2);
-  assert_eq!(
-    followed[0].incoming.as_ref().and_then(|server| server.owner()),
-    Some("the-new-administrator")
-  );
+  assert_eq!(followed[0].incoming.as_ref().and_then(|server| server.owner()), Some("22"));
+  assert_eq!(standing.relations.settle(pool).await.unwrap().related, 4);
+  assert_eq!(relations.lock().unwrap().on(&first), [("user:22".to_owned(), "owner".to_owned())]);
 }

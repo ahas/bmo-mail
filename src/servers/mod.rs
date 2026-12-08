@@ -23,6 +23,11 @@ pub fn own_holder(owner: &str) -> String {
   format!("{OWN}{owner}")
 }
 
+/// The owner key a holder files a person's own server under; none for a link's.
+pub fn own_key(holder: &str) -> Option<&str> {
+  holder.strip_prefix(OWN)
+}
+
 /// Who may change what a holder holds, as a refusal names them: the person whose own it is, the heads of a unit
 /// and of the units above it, or the writers of the platform's link.
 pub fn link_writers(holder: &str) -> String {
@@ -256,7 +261,7 @@ impl MailServer {
 
   /// The owner key whose own it is; none for a server of a link.
   pub fn owner(&self) -> Option<&str> {
-    self.holder.strip_prefix(OWN)
+    own_key(&self.holder)
   }
 }
 
@@ -390,6 +395,17 @@ pub async fn remove(connection: &mut SqliteConnection, id: i64) -> Result<(), Ma
   Ok(())
 }
 
+/// Records the owner key whose owner relation the account service now holds for a person's own server.
+pub async fn related(connection: &mut SqliteConnection, id: i64, key: &str) -> Result<(), MailFault> {
+  sqlx::query("UPDATE servers SET related_to = ? WHERE id = ?")
+    .bind(key)
+    .bind(id)
+    .execute(connection)
+    .await?;
+
+  Ok(())
+}
+
 /// How many accounts stand on a server, every owner's together.
 pub async fn account_count(connection: &mut SqliteConnection, id: i64) -> Result<i64, MailFault> {
   Ok(
@@ -475,6 +491,17 @@ impl Servers {
     }
 
     Ok(all)
+  }
+
+  /// Every person's own server, each person's in the order they were kept.
+  pub async fn own(&self) -> Result<Vec<MailServer>, MailFault> {
+    let rows: Vec<Row> =
+      sqlx::query_as(&format!("SELECT {COLUMNS} FROM servers WHERE holder LIKE ? ORDER BY holder, id"))
+        .bind(format!("{OWN}%"))
+        .fetch_all(&self.pool)
+        .await?;
+
+    rows.into_iter().map(opened).collect()
   }
 
   /// How many accounts stand on a server.

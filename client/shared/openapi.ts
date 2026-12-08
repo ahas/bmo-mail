@@ -1445,7 +1445,7 @@ export interface components {
          * @description A failure, in the common error shape. The codes:
          *     - `bad-request` (400): the body, the query or the path is not the shape the route takes
          *     - `unauthorized` (401): the bearer token is missing or wrong
-         *     - `forbidden` (403): the role is missing or does not allow the screen's, or the owner key is missing
+         *     - `forbidden` (403): the owner key is missing, or the person it names holds no relation allowing what was asked
          *     - `no-route` (404): no route answers this method and path
          *     - `not-found` (404): nothing stands at the key the path names
          *     - `conflict` (409): an account's or a label's name is taken, or a send has already gone
@@ -1466,8 +1466,8 @@ export interface components {
          *     - `no-authorization` (422): an authorization is asked for a kind that signs in by password
          *     - `unknown-authorization` (422): a body names an authorization that is not the owner's, has run out or was used
          *     - `failed` (500): the service failed
-         *     - `upstream-failed` (502): the mail server did not answer, or failed
-         *     - `not-ready` (503): the service has no key file to seal an account's secrets with
+         *     - `upstream-failed` (502): the mail server or the account service did not answer, or failed
+         *     - `not-ready` (503): the service has no key file to seal an account's secrets with, or no account service to ask relations of
          */
         Error: {
             headers: {
@@ -1489,9 +1489,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path?: never;
@@ -1520,9 +1518,7 @@ export interface operations {
                 limit?: number | null;
             };
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path?: never;
@@ -1546,9 +1542,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path?: never;
@@ -1576,9 +1570,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -1605,9 +1597,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -1632,9 +1622,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -1671,9 +1659,7 @@ export interface operations {
                 limit?: number | null;
             };
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -1700,9 +1686,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -1733,9 +1717,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -1764,9 +1746,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -1793,9 +1773,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -1828,9 +1806,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -1868,9 +1844,7 @@ export interface operations {
                 limit?: number | null;
             };
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -1897,9 +1871,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -1937,9 +1909,7 @@ export interface operations {
                 limit?: number | null;
             };
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -1966,9 +1936,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -1999,9 +1967,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2028,9 +1994,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2076,9 +2040,7 @@ export interface operations {
                 limit?: number | null;
             };
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2105,9 +2067,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2136,9 +2096,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2165,9 +2123,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2200,9 +2156,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2233,9 +2187,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2266,9 +2218,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2304,9 +2254,7 @@ export interface operations {
                 limit?: number | null;
             };
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2333,9 +2281,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2366,9 +2312,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2395,9 +2339,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2430,9 +2372,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2463,9 +2403,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2494,9 +2432,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2523,9 +2459,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2552,9 +2486,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2585,9 +2517,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2616,9 +2546,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2648,9 +2576,7 @@ export interface operations {
                 folderName?: string | null;
             };
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2679,9 +2605,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path?: never;
@@ -2709,9 +2633,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -2747,9 +2669,7 @@ export interface operations {
                 accountName?: string | null;
             };
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path?: never;
@@ -2796,9 +2716,9 @@ export interface operations {
             query?: {
                 company?: string | null;
             };
-            header?: {
-                /** @description The role the reader holds; a call carrying the console's credential names administrator. */
-                "Owner-Role"?: "administrator";
+            header: {
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
+                "Owner-Key": string;
             };
             path: {
                 /** @description The organisation unit's id as the account service names it. */
@@ -2827,9 +2747,9 @@ export interface operations {
             query?: {
                 company?: string | null;
             };
-            header?: {
-                /** @description The role the reader holds; a call carrying the console's credential names administrator. */
-                "Owner-Role"?: "administrator";
+            header: {
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
+                "Owner-Key": string;
             };
             path: {
                 /** @description The organisation unit's id as the account service names it. */
@@ -2877,9 +2797,9 @@ export interface operations {
     deleteOwnersByOwner: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description The role the reader holds; a call carrying the console's credential names administrator. */
-                "Owner-Role"?: "administrator";
+            header: {
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
+                "Owner-Key": string;
             };
             path: {
                 /** @description The owner's key as the account service names it: positive decimal digits. */
@@ -2906,9 +2826,9 @@ export interface operations {
     getOwnersByOwnerRemoval: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description The role the reader holds; a call carrying the console's credential names administrator. */
-                "Owner-Role"?: "administrator";
+            header: {
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
+                "Owner-Key": string;
             };
             path: {
                 /** @description The owner's key as the account service names it: positive decimal digits. */
@@ -2936,9 +2856,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path?: never;
@@ -2974,9 +2892,7 @@ export interface operations {
                 link?: string | null;
             };
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path?: never;
@@ -3000,9 +2916,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path?: never;
@@ -3030,9 +2944,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -3059,9 +2971,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -3086,9 +2996,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path: {
@@ -3119,9 +3027,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The role the reader holds; either allows the screen's, member. The console sets it for the person signed in. */
-                "Owner-Role": "administrator" | "member";
-                /** @description The opaque key of the owner the caller acts for; the console sets it for the person signed in. */
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;
             };
             path?: never;

@@ -14,9 +14,11 @@ use bmo_mail::store::Store;
 use bmo_mail::wording::Wording;
 use serde_json::{Value, json};
 
+use crate::relations::stand_in;
+
 const TOKEN: &str = "test-token";
 const CONSOLE: &str = "test-console-credential";
-const OWNER: &str = "owner-one";
+const OWNER: &str = "21";
 
 /// Chooses the one crypto provider every TLS client of the service runs on, as the binary does at start.
 fn provider() {
@@ -79,10 +81,13 @@ fn built(folder: &Path, layer: Option<&str>) {
 
 /// The routes of a service in `folder`, its settings naming the console's credential given, or what stops it.
 async fn routes(folder: &Path, console: &str) -> Result<axum::Router, Vec<String>> {
-  let environment = HashMap::from([
+  let (_relations, account_service) = stand_in().await;
+  let mut environment = HashMap::from([
     ("BMO_MAIL_SERVER__TOKEN".to_owned(), TOKEN.to_owned()),
     ("BMO_MAIL_CONSOLE__TOKEN".to_owned(), console.to_owned()),
   ]);
+
+  environment.extend(account_service.into_iter().map(|(key, value)| (key.to_owned(), value)));
   let settings = Settings::read(folder, Some(environment)).expect("the settings read");
   let store = Store::open(&settings.store.path).await.expect("the store opens");
   let wording = Wording::load(&settings).expect("the words load");
@@ -148,12 +153,14 @@ async fn the_console_credential_reaches_the_screen_routes_alone() {
   let address = service(&folder, CONSOLE).await;
   let console = format!("Bearer {CONSOLE}");
   let service_token = format!("Bearer {TOKEN}");
-  let reader = [("owner-key", OWNER), ("owner-role", "member")];
 
+  // The console face holds a console call to the manifest's role, by bmo-ui's contract; the service asks nothing
+  // of it.
   for bearer in [&console, &service_token] {
-    let headers = [("authorization", bearer.as_str()), reader[0], reader[1]];
+    let headers = [("authorization", bearer.as_str()), ("owner-key", OWNER), ("owner-role", "member")];
+    let (status, body) = call(&address, "/accounts", &headers).await;
 
-    assert_eq!(call(&address, "/accounts", &headers).await.0, 200, "the accounts to {bearer}");
+    assert_eq!(status, 200, "the accounts to {bearer}: {}", String::from_utf8_lossy(&body));
     assert_eq!(
       call(&address, "/accounts", &headers[..1]).await.0,
       403,

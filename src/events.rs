@@ -1,9 +1,11 @@
 //! The event stream (`docs/api.md`, 「The event stream」): each event numbered and kept in the store for a day,
 //! at most 10,000, so a reader resumes where it stopped; served as server-sent events, or as a page to a
-//! reader asking for JSON. Each event is an owner's, and a reader reads the events of the owner key it carries
-//! alone.
+//! reader asking for JSON. Each event is of one account, and a reader reads the events of the accounts the
+//! account service answers its owner key reaches (`docs/mail.md`, 「Who reaches what」).
 
+use std::collections::HashMap;
 use std::convert::Infallible;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::http::{HeaderMap, Method, StatusCode, header};
@@ -16,7 +18,10 @@ use sqlx::SqlitePool;
 use tokio::sync::{broadcast, watch};
 use tokio_stream::wrappers::BroadcastStream;
 
+use crate::accounts::Account;
 use crate::http::{Answer, Call, GONE, Guard, Operation, Refused, Route, answer, inline, schema};
+use crate::relations::{Hold, Relations, account_object};
+use crate::routes::requests::MailFault;
 use crate::wire::{Event, EventQuery, Page};
 
 // How many live events a slow reader may fall behind before it misses the oldest of them; it resumes from the
@@ -24,19 +29,37 @@ use crate::wire::{Event, EventQuery, Page};
 const BACKLOG: usize = 256;
 // How long an idle stream waits before it carries a comment line, so a proxy holds it open.
 const IDLE: Duration = Duration::from_secs(15);
-// The window of events the store keeps: a day, and at most this many.
-const KEPT_MS: i64 = 24 * 60 * 60 * 1000;
+/// The window of events the store keeps: a day, and at most this many.
+pub const KEPT_MS: i64 = 24 * 60 * 60 * 1000;
 const KEPT_COUNT: i64 = 10_000;
 // A page's size where none is asked, and the most one holds.
 const PAGE: u32 = 100;
 const MOST_PAGE: u32 = 1_000;
 
-/// An event, its owner and the account it is of, as the broadcast carries it.
+/// An event, and the account it is of with the name it is known by, as the broadcast carries it.
 #[derive(Clone, Debug)]
 struct Published {
   event: Event,
-  owner: String,
-  account: Option<String>,
+  account_id: i64,
+  account: String,
+}
+
+/// The account an event is of: its id, the owner key it is filed under and its name.
+#[derive(Clone, Copy, Debug)]
+pub struct About<'a> {
+  pub id: i64,
+  pub owner: &'a str,
+  pub name: &'a str,
+}
+
+impl<'a> From<&'a Account> for About<'a> {
+  fn from(account: &'a Account) -> Self {
+    Self {
+      id: account.id,
+      owner: &account.owner,
+      name: &account.name,
+    }
+  }
 }
 
 /// The stream's window in the store, the broadcast of what is published now, and the word that the service
@@ -48,17 +71,22 @@ pub struct Events {
   closing: watch::Sender<bool>,
 }
 
-/// What a reader narrows the stream to: its owner's events, and of those the kinds and the account it asks.
+/// What a reader narrows the stream to: the events of the accounts its owner key reaches, and of those the kinds
+/// and the account it asks. Whether it reaches an account is asked of the account service the first time one of
+/// the account's events is met, and kept for the rest of the reading.
 struct Narrowing {
-  owner: String,
+  relations: Relations,
+  key: String,
   kinds: Option<Vec<String>>,
   account: Option<String>,
+  reached: Mutex<HashMap<i64, bool>>,
 }
 
 impl Narrowing {
-  fn of(owner: String, query: &EventQuery) -> Self {
+  fn of(relations: Relations, key: String, query: &EventQuery) -> Self {
     Self {
-      owner,
+      relations,
+      key,
       kinds: query.kinds.as_deref().map(|kinds| {
         kinds
           .split(',')
@@ -68,19 +96,51 @@ impl Narrowing {
           .collect()
       }),
       account: query.account_name.as_deref().map(str::to_lowercase),
+      reached: Mutex::new(HashMap::new()),
     }
   }
 
-  fn admits(&self, owner: Option<&str>, kind: &str, account: Option<&str>) -> bool {
+  /// Asks, in one batch, whether the reader reaches each account of these ids not asked about yet.
+  async fn learn(&self, ids: impl IntoIterator<Item = i64>) -> Result<(), MailFault> {
+    let unknown: Vec<i64> = {
+      let reached =
+        self.reached.lock().map_err(|_| MailFault::server("the event reader's memory broke"))?;
+      let mut unknown: Vec<i64> = ids.into_iter().filter(|id| !reached.contains_key(id)).collect();
+
+      unknown.sort_unstable();
+      unknown.dedup();
+      unknown
+    };
+
+    if unknown.is_empty() {
+      return Ok(());
+    }
+
+    let objects: Vec<String> = unknown.iter().map(|id| account_object(*id)).collect();
+    let holds = self.relations.holds(&self.key, &objects).await?;
+
+    if let Ok(mut reached) = self.reached.lock() {
+      reached.extend(unknown.into_iter().zip(holds.into_iter().map(Hold::reaches)));
+    }
+
+    Ok(())
+  }
+
+  /// Whether the narrowing admits an event of `kind` of the account of `id` and `account`, once `learn` asked
+  /// about it; an event of no account is admitted to nobody.
+  fn admits(&self, kind: &str, id: Option<i64>, account: Option<&str>) -> bool {
     let kind_admitted = self.kinds.as_ref().is_none_or(|kinds| kinds.iter().any(|one| one == kind));
     let account_admitted = self.account.as_deref().is_none_or(|wanted| account == Some(wanted));
+    let reached = id.is_some_and(|id| {
+      self.reached.lock().ok().and_then(|reached| reached.get(&id).copied()).unwrap_or(false)
+    });
 
-    owner == Some(self.owner.as_str()) && kind_admitted && account_admitted
+    kind_admitted && account_admitted && reached
   }
 }
 
-/// A row of the event window: its number, kind, owner, account, time and data.
-type EventRow = (i64, String, Option<String>, Option<String>, i64, String);
+/// A row of the event window: its number, kind, account's id, account, time and data.
+type EventRow = (i64, String, Option<i64>, Option<String>, i64, String);
 
 /// Why a reader cannot resume where it asked.
 struct Gone;
@@ -108,10 +168,7 @@ impl Events {
     }
   }
 
-  /// Publishes an event of `kind` about `data`, the member it is of, under the owner and the account it
-  /// belongs to. An event that cannot be kept is said in the log and published to nobody, since a reader
-  /// resuming would never find it.
-  /// The window's rows of one owner let go of, as the owner is removed for good.
+  /// The window's rows of one owner key let go of, as the owner is removed for good.
   pub async fn forget_owner(&self, owner: &str) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM events WHERE owner = ?")
       .bind(owner)
@@ -120,21 +177,19 @@ impl Events {
     Ok(())
   }
 
-  pub async fn publish(
-    &self,
-    kind: &'static str,
-    owner: &str,
-    account: Option<&str>,
-    data: &impl Serialize,
-  ) {
+  /// Publishes an event of `kind` about `data`, the member it is of, under the account it belongs to. An event
+  /// that cannot be kept is said in the log and published to nobody, since a reader resuming would never find
+  /// it.
+  pub async fn publish(&self, kind: &'static str, about: About<'_>, data: &impl Serialize) {
     let data = serde_json::to_value(data).unwrap_or(Value::Null);
     let at = chrono::Utc::now().timestamp_millis();
     let kept = sqlx::query_scalar::<_, i64>(
-      "INSERT INTO events (kind, owner, account, at, data) VALUES (?, ?, ?, ?, ?) RETURNING id",
+      "INSERT INTO events (kind, owner, account_id, account, at, data) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(kind)
-    .bind(owner)
-    .bind(account)
+    .bind(about.owner)
+    .bind(about.id)
+    .bind(about.name)
     .bind(at)
     .bind(data.to_string())
     .fetch_one(&self.pool)
@@ -163,8 +218,8 @@ impl Events {
         at,
         data,
       },
-      owner: owner.to_owned(),
-      account: account.map(str::to_owned),
+      account_id: about.id,
+      account: about.name.to_owned(),
     });
   }
 
@@ -176,7 +231,7 @@ impl Events {
     after: Option<i64>,
     narrowing: &Narrowing,
     limit: u32,
-  ) -> Result<Result<(Vec<Event>, bool), Gone>, sqlx::Error> {
+  ) -> Result<Result<(Vec<Event>, bool), Gone>, MailFault> {
     let first: Option<i64> = sqlx::query_scalar("SELECT MIN(id) FROM events").fetch_one(&self.pool).await?;
     let last: Option<i64> = sqlx::query_scalar("SELECT seq FROM sqlite_sequence WHERE name = 'events'")
       .fetch_optional(&self.pool)
@@ -188,26 +243,36 @@ impl Events {
       None => first_kept - 1,
     };
 
-    let rows: Vec<EventRow> = sqlx::query_as(
-      "SELECT id, kind, owner, account, at, data FROM events WHERE id > ? AND owner = ? ORDER BY id",
-    )
-    .bind(after)
-    .bind(&narrowing.owner)
-    .fetch_all(&self.pool)
-    .await?;
-    let mut admitted = rows
-      .into_iter()
-      .filter(|(_, kind, owner, account, _, _)| {
-        narrowing.admits(owner.as_deref(), kind, account.as_deref())
-      })
-      .map(|(id, kind, _, _, at, data)| Event {
+    let rows: Vec<EventRow> =
+      sqlx::query_as("SELECT id, kind, account_id, account, at, data FROM events WHERE id > ? ORDER BY id")
+        .bind(after)
+        .fetch_all(&self.pool)
+        .await?;
+
+    narrowing
+      .learn(rows.iter().filter_map(|(_, _, account_id, _, _, _)| *account_id))
+      .await?;
+
+    let mut events = Vec::new();
+    let mut more = false;
+
+    for (id, kind, account_id, account, at, data) in rows {
+      if !narrowing.admits(&kind, account_id, account.as_deref()) {
+        continue;
+      }
+
+      if events.len() >= limit as usize {
+        more = true;
+        break;
+      }
+
+      events.push(Event {
         id,
         kind,
         at,
         data: serde_json::from_str(&data).unwrap_or(Value::Null),
       });
-    let events: Vec<Event> = admitted.by_ref().take(limit as usize).collect();
-    let more = admitted.next().is_some();
+    }
 
     Ok(Ok((events, more)))
   }
@@ -254,8 +319,9 @@ impl Route for EventStream {
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let query: EventQuery = call.query()?;
     let headers = call.request.headers();
-    let narrowing = Narrowing::of(call.owner()?, &query);
-    let events = &call.standing().events;
+    let standing = Arc::clone(call.standing());
+    let narrowing = Arc::new(Narrowing::of(standing.relations.clone(), call.owner()?, &query));
+    let events = &standing.events;
     let paged = headers
       .get(header::ACCEPT)
       .and_then(|value| value.to_str().ok())
@@ -263,7 +329,7 @@ impl Route for EventStream {
 
     if paged {
       let limit = query.limit.unwrap_or(PAGE).clamp(1, MOST_PAGE);
-      let read = events.read(query.after, &narrowing, limit).await.map_err(Refused::failed)?;
+      let read = events.read(query.after, &narrowing, limit).await?;
       let (items, more) = read.map_err(|Gone| gone())?;
 
       return Ok(answer(StatusCode::OK, &Page { items, more }));
@@ -275,25 +341,29 @@ impl Route for EventStream {
     let backlog = match resumed_after(headers, &query) {
       None => Vec::new(),
       Some(after) => {
-        let read = events.read(Some(after), &narrowing, u32::MAX).await.map_err(Refused::failed)?;
+        let read = events.read(Some(after), &narrowing, u32::MAX).await?;
 
         read.map_err(|Gone| gone())?.0
       }
     };
     let mut last = backlog.last().map_or(i64::MIN, |event| event.id);
     let live = live.filter_map(move |published| {
-      let admitted = published
-        .ok()
-        .filter(|published| published.event.id > last)
-        .filter(|published| {
-          narrowing.admits(Some(&published.owner), &published.event.kind, published.account.as_deref())
-        })
-        .map(|published| {
-          last = published.event.id;
-          sent(&published.event)
-        });
+      let fresh = published.ok().filter(|published| published.event.id > last);
+      let narrowing = Arc::clone(&narrowing);
 
-      async move { admitted }
+      if let Some(published) = &fresh {
+        last = published.event.id;
+      }
+
+      async move {
+        let published = fresh?;
+
+        narrowing.learn([published.account_id]).await.ok()?;
+
+        narrowing
+          .admits(&published.event.kind, Some(published.account_id), Some(&published.account))
+          .then(|| sent(&published.event))
+      }
     });
     let stream = stream::iter(backlog.iter().map(sent).collect::<Vec<_>>())
       .chain(live)

@@ -11,8 +11,8 @@ use crate::wire::{
   Account, AccountKind, AccountPatch, Address, AddressQuery, Authorization, Draft, DraftPatch, Event,
   EventQuery, Folder, FolderPatch, Health, Label, LabelPatch, ListQuery, Message, MessagePatch,
   MessageQuery, NewAccount, NewAttachment, NewAuthorization, NewDraft, NewLabel, NewReceipt, NewRule,
-  NewRuleRun, NewSend, Page, Receipt, Role, Rule, RulePatch, RuleRun, Send, Settings, SettingsPatch,
-  SpamSender, Summary, Thread, ThreadQuery, WireError,
+  NewRuleRun, NewSend, Page, Receipt, Rule, RulePatch, RuleRun, Send, Settings, SettingsPatch, SpamSender,
+  Summary, Thread, ThreadQuery, WireError,
 };
 use crate::wire::{
   NewServer, NewServerTest, NewSystemMail, OutgoingServers, Server, ServerPatch, ServerQuery, ServerTest,
@@ -68,7 +68,7 @@ pub fn segment(key: &str) -> String {
 pub struct MailClient {
   address: String,
   token: String,
-  owner: Option<(String, Role)>,
+  owner: Option<String>,
   http: reqwest::Client,
 }
 
@@ -89,10 +89,9 @@ impl MailClient {
     }
   }
 
-  /// The same client acting for an owner key, holding a role, sent as `Owner-Key` and `Owner-Role` on every
-  /// call.
-  pub fn acting_for(mut self, owner: impl Into<String>, role: Role) -> Self {
-    self.owner = Some((owner.into(), role));
+  /// The same client acting for an owner key, the account's id of a person, sent as `Owner-Key` on every call.
+  pub fn acting_for(mut self, owner: impl Into<String>) -> Self {
+    self.owner = Some(owner.into());
     self
   }
 
@@ -104,7 +103,7 @@ impl MailClient {
       .header(reqwest::header::ACCEPT, "application/json");
 
     match &self.owner {
-      Some((owner, role)) => request.header("owner-key", owner).header("owner-role", role.as_str()),
+      Some(owner) => request.header("owner-key", owner),
       None => request,
     }
   }

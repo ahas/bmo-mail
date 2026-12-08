@@ -178,9 +178,7 @@ impl Route for ChangeMessage {
       };
       let changed = message(mail.name(), read);
 
-      let owner = &mail.account.owner;
-
-      mail.standing.events.publish(MESSAGE_CHANGED, owner, Some(mail.name()), &changed).await;
+      mail.standing.events.publish(MESSAGE_CHANGED, (&mail.account).into(), &changed).await;
 
       Ok(answer(StatusCode::OK, &changed))
     })

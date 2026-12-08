@@ -27,13 +27,11 @@ flowchart TD
   `server.token`, on every route, or the console's credential, `console.token`, on the routes the screen uses
   alone. A missing or wrong token is answered 401 `unauthorized`, and an empty one lets no caller in. The
   console face's own routes take the console's credential alone (「The console plugin bundle」).
-- **Every route the screen uses needs `Owner-Role` and `Owner-Key`,** the headers bmo-ui's console plugin
-  contract names (「Who checks what」): every route here but `GET /health`. `Owner-Role` is the role the reader
-  holds, `administrator` or `member`, and either allows the screen's role, `member`; `Owner-Key` is the opaque
-  key of the owner the caller acts for. A call whose role is missing or not one of the two, or whose owner key is
-  missing or empty, is refused 403 `forbidden`; an owner key past 200 characters is refused 400 `bad-request`.
-  The routes that read no account, `GET /account-kinds` and `GET /avatars/{address}`, take the headers and act
-  for no owner. The system mail's routes take neither header and a credential of their own (「System mail」).
+- **Every route the screen uses needs `Owner-Key`,** the header bmo-ui's console plugin contract names
+  (「Who checks what」): every route here but `GET /health`. It is the account's id of the person the caller acts
+  for. A call whose owner key is missing or empty is refused 403 `forbidden`; an owner key past 200 characters is
+  refused 400 `bad-request`. The routes that read no account, `GET /account-kinds` and `GET /avatars/{address}`,
+  take the header and act for no owner. The system mail's routes take neither header and a credential of their own (「System mail」).
 - **Bodies are JSON with camelCase keys, both ways,** but for the byte answers (「Byte answers」). A body
   carries at most 64 MiB. A body or a query that is not the shape the route takes is refused 400
   `bad-request`, the sentence naming what is wrong.
@@ -45,22 +43,26 @@ flowchart TD
 ## Who checks what
 
 - **The console checks the person.** It signs the person in, decides which owner key stands for their login
-  account and which role they hold, and sets `Owner-Key` and `Owner-Role` on every request it hands on to the
-  service, replacing any the browser sent, so a browser never chooses its own key or role. The service never
-  reads the console's login accounts.
-- **The service checks its bearer token, and that the role and the owner key are given.** It takes both as the
-  console's word, the bearer token being what makes them the console's: the role compared against the screen's,
-  the owner key an opaque string of 1 to 200 characters, compared exactly and never answered. Every account stands under
-  the key that added it, and a key reaches only its own: another owner's account is answered as if it did not
-  stand. A caller holding a token may act for any key, so the service's token is the harness's alone and the
-  console's credential the console's alone.
-- **Where the delegation chain judges a mail server's link, the owner key is read as the account's id,** the
-  whole number the chain names a person by: a key that is not one reaches only the platform's servers and is
-  refused a change.
-- **The administrator's key** is the setting `accounts.administrator`. The accounts imported from the accounts
-  file are that key's (`docs/mail.md`, 「The accounts file, imported once」), and the harness plugin acts for
-  it unless it is told another (「The harness plugin」). The key is an owner key like any other; no route turns
-  on it, and no route needs more than the screen's role.
+  account, and sets `Owner-Key` on every request it hands on to the service, replacing any the browser sent, so a
+  browser never chooses its own key. The console face holds a call carrying the console's credential to the
+  manifest's role by bmo-ui's contract; the service itself reads no role. The service never reads the console's
+  login accounts.
+- **The service checks its bearer token, and that the owner key is given.** It takes the key as the console's
+  word, the bearer token being what makes it the console's. A caller holding a token may act for any key, so the
+  service's token is the harness's alone and the console's credential the console's alone.
+- **The account service's relations decide who reaches what** (`docs/mail.md`, 「Who reaches what」). The owner
+  key is read as the account's id, the whole number the account service names a person by; a key that is not one
+  holds nothing. Every mail account and every own server is an object of the relations, and a person reaches one
+  they hold `owner` or `member` on, as themselves or through a unit they stand in; changing or deleting one takes
+  `owner`. One they do not reach is answered as if it did not stand. The service keeps no rule of its own beside
+  them: no key, role or setting reaches more than its relations give.
+- **Where the delegation chain judges a mail server's link,** the chain answers whether the person writes it.
+- **Where the settings name no account service,** every route that reads or changes an account or a server is
+  refused 503 `not-ready`; where it is named and does not answer, 502 `upstream-failed`.
+- **The accounts' owner key** is the setting `accounts.owner`. The accounts imported from the accounts file are
+  filed under it and its person is written their owner (`docs/mail.md`, 「The accounts file, imported once」), and
+  the harness plugin acts for it unless it is told another (「The harness plugin」). It is an owner key like any
+  other: no route turns on it.
 - **The account service's system sends** present the credential the setting `system_mail.token` names, which
   reaches the system mail's routes and nothing else (「System mail」); the service's token reaches them as well.
 - **The service listens on a loopback address,** so only this machine reaches it.
@@ -69,7 +71,7 @@ flowchart TD
 
 | Key | What it is |
 |---|---|
-| `{accountName}` | An account's name, unique among its owner's accounts and matched without regard to case: its address's local part unless it was given another. |
+| `{accountName}` | An account's name, unique among its owner's accounts and matched without regard to case: its address's local part unless it was given another. Of two accounts of one name a caller reaches, the one they own is named. |
 | `{authorizationId}` | An authorization's id: opaque, given when the authorization is started. |
 | `{folderName}` | A folder's full name on the server, its hierarchy delimiter and all, percent-encoded in the path. |
 | `{messageId}` | A message's id: opaque, naming its folder and its UID there, which on a POP3 account is the number the service gave it (`docs/mail.md`, 「A POP3 account」). It stands as long as the message stays in that folder; a move gives the message a new one. |
@@ -209,17 +211,18 @@ person, and a link's servers are written in their name.
 - **The delegation chain's kind** is `mail.servers`, declared as the service stands and again where the account
   service answers it undeclared: `json`, `layered`, at the platform and units, a unit's link written by its heads,
   no rules. A link's value is the list of the ids of the servers it holds.
-- **Where the settings name no account service,** a page holds the owner's own servers alone, and a server of a
-  link is refused 503 `not-ready`. Where the account service is named and does not answer, a route that needs it
-  is refused 502 `upstream-failed`.
+- **Where the settings name no account service,** no server is reached: a page and a change are refused 503
+  `not-ready`. Where the account service is named and does not answer, a route that needs it is refused 502
+  `upstream-failed`.
 
 ## Removing an owner
 
-The platform administrator deleting an account or an organisation unit for good takes what the service keeps of
-it (`docs/mail.md`, 「Accounts and credentials」 and 「Mail servers」). These routes take the service's token, or the
-console's credential with `Owner-Role` `administrator`; the console's credential with any other role is refused 403
-`forbidden`, and they read no `Owner-Key`. An owner or a unit is its key as the account service names it, positive
-decimal digits; any other is refused 400 `bad-request`. The owner's routes stand under `/owners`, since
+Deleting an account of the account service or an organisation unit for good takes what the service keeps of it
+(`docs/mail.md`, 「Accounts and credentials」 and 「Mail servers」). These routes take the service's token or the
+console's credential, with `Owner-Key` the person removing. An owner's removal is theirs who hold `admin` on each of
+the owner's accounts and own servers, as the account service answers it for whoever governs the owner; a unit's
+is theirs who write the unit's link on the delegation chain. Anyone else is refused 403 `forbidden`. An owner or a
+unit is its key as the account service names it, positive decimal digits; any other is refused 400 `bad-request`. The owner's routes stand under `/owners`, since
 `/accounts/{accountName}` names a mail account.
 
 | Method and path | Sends | Answers |
@@ -229,9 +232,9 @@ decimal digits; any other is refused 400 `bad-request`. The owner's routes stand
 | `GET /org-units/{unit}/removal` | query `company?`, not read | `counts`: what the removal below would take now |
 | `DELETE /org-units/{unit}` | query `company?`, not read | `removed`: what it took |
 
-- **An owner's removal** forgets every account the owner key holds, each as `DELETE /accounts/{accountName}`
-  forgets one (its sends cancelled, its mailbox closed, `account.deleted` published), and the owner's own servers;
-  the event window's rows of the owner go with them. Its kinds are `accounts` and `servers`.
+- **An owner's removal** forgets every account filed under the owner key, each as `DELETE /accounts/{accountName}`
+  forgets one (its sends cancelled, its mailbox closed, `account.deleted` published), and the owner's own servers,
+  with every relation written on each; the event window's rows of the owner go with them. Its kinds are `accounts` and `servers`.
 - **A unit's removal** forgets the servers the unit's link holds that no account stands on any more; a server an
   account still stands on is kept and counted, so nobody's account loses its server. Its kinds are `servers` and
   `servers-in-use`. The link's value on the delegation chain is the account service's, which removes the unit's
@@ -253,7 +256,7 @@ none, only the service's token reaches them.
 
 - **`server`** is the id of one of the platform's outgoing servers, held by the chain's `platform` link. Any other —
   a company's or a unit's, a person's own, or an incoming one — is refused 422 `unknown-server`, so the system mail
-  never goes through a server the platform administrator did not set.
+  never goes through a server the platform's link does not hold.
 - **`from`** is the sender's address and `fromName` the name shown with it; **`to`** is one address. An address
   that is not one is refused 400 `bad-request`.
 - **`secret`** is an address in the secret store, read under the folder `system_mail.secrets_dir` names (bmo-web's
@@ -438,10 +441,10 @@ none was found. It reads no account.
 Every refusal is the platform's refusal shape (bmo-app-sdk's `docs/service.md`, 「Refusals and notices」), a
 status and a body of `code` and `error`, the English sentence for a log; a refusal of what the caller may not do,
 every 403 `forbidden`, also carries `whoMay`, who may do it, and `next`, the step the caller takes instead. A
-missing role or owner key names a reader the console signs in; a removal names the platform administrator; a
-server's or a link's change names the link's writers on the delegation chain, the heads of the unit and of the
-units above it or the platform link's writers, and the next step to ask one of them or keep a server of one's
-own. A refusal of anything else leaves both out. A route answers the common codes of the conventions where they
+missing owner key names a reader the console signs in; a mail account's or an own server's change names its
+owner; a removal names whoever governs what it takes; a server's or a link's change names the link's writers on
+the delegation chain, the heads of the unit and of the units above it or the platform link's writers, and the next
+step to ask one of them or keep a server of one's own. A refusal of anything else leaves both out. A route answers the common codes of the conventions where they
 apply, and these of its own:
 
 | Status | Code | When |
@@ -475,7 +478,7 @@ apply, and these of its own:
 
 `GET /events` is the service's one stream, as server-sent events: each event's SSE `event` is its kind, its
 `id` the event's number, and its `data` the event, `{"id", "kind", "at", "data"}`. A reader reads the events
-of the owner key it carries alone, resumes with `Last-Event-ID` or `after`, narrows with `kinds` (a
+of the accounts the owner key it carries reaches alone, resumes with `Last-Event-ID` or `after`, narrows with `kinds` (a
 comma-separated list) and with `accountName`, and asks the same events as a page with
 `Accept: application/json`, by `after` and `limit` (1 to 1,000, 100 where none is given). The service keeps the events
 of the last day, at most 10,000; a resume from before them is answered 410 `gone`, and the reader reads the
@@ -522,14 +525,14 @@ else, already holds the baseline's schema: the record is rewritten to name the b
 transaction, and no table and no row is touched. A store whose record names only part of them is refused, with
 the version it stopped at; it is brought to the last release before 1.0.0 by that release first. Every row of the
 tables under an account is that account's by its id, written as text in `account`; a sender logo is a
-domain's, an event is its owner's, and an import is the service's. A statement that meets another's lock on the
+domain's, an event is its account's, and an import is the service's. A statement that meets another's lock on the
 file waits until the lock is let go, and one that finds every connection to the file in use waits for one to come
 back; neither wait gives up.
 
 | Table | Columns | What it holds |
 |---|---|---|
-| `servers` | `id` (its own), `holder` (`owner:` and the owner key for a person's own, else the chain's link, `platform` or `unit:<id>`), `protocol`, `name`, `host`, `port`, `security`, `tls_name` (null for the host), `auth`, `created_at` | the mail servers (`docs/mail.md`, 「Mail servers」) |
-| `accounts` | `id` (its own), `owner`, `name`, `kind`, `address`, `position`, `settings` (JSON: the login), `incoming_server` and `outgoing_server` (the servers' ids, null for a kind that names none), `secret` (the sealed secrets), `created_at`; unique `owner`, `name` | the accounts (`docs/mail.md`, 「Accounts and credentials」) |
+| `servers` | `id` (its own), `holder` (`owner:` and the owner key for a person's own, else the chain's link, `platform` or `unit:<id>`), `protocol`, `name`, `host`, `port`, `security`, `tls_name` (null for the host), `auth`, `created_at`, `related_to` (the owner key last written the own server's owner, null before) | the mail servers (`docs/mail.md`, 「Mail servers」) |
+| `accounts` | `id` (its own), `owner`, `name`, `kind`, `address`, `position`, `settings` (JSON: the login), `incoming_server` and `outgoing_server` (the servers' ids, null for a kind that names none), `secret` (the sealed secrets), `created_at`, `related_to` (the owner key last written its owner, null before); unique `owner`, `name` | the accounts (`docs/mail.md`, 「Accounts and credentials」) |
 | `imports` | `source` (key), `owner`, `count`, `at` | the record that the accounts file was imported, and for which owner key |
 | `labels` | `account`, `id`, `name`, `color`, `position`, `created_at`; key `account`, `id` | the account's labels |
 | `rules` | `id` (its own), `account`, `position`, `enabled`, `match`, `conditions` and `actions` (JSON), `created_at`; indexed by `account`, `position` | the filter rules |
@@ -541,7 +544,8 @@ back; neither wait gives up.
 | `drafts` | `id` (its own), `account`, `message_id` (without angle brackets), `message` (the whole message's bytes), `flags` (JSON), `changed_at`; unique `account`, `message_id` | the drafts of an account whose server keeps none, a POP3 account's (`docs/mail.md`, 「A POP3 account」) |
 | `pop3_messages` | `id` (its own, never given twice: the message's UID), `account`, `uidl`, `at`, `size`, `head` (the head's bytes), `flags` (JSON, its labels' keywords among them), `parts` and `snippet` (null until it is read whole), `created_at`; unique `account`, `uidl` | each message a POP3 account's maildrop holds (`docs/mail.md`, 「A POP3 account」) |
 | `avatars` | `domain` (key), `type`, `bytes` (none where nothing was found), `looked_up_at` | the sender logos |
-| `events` | `id` (the event's number), `kind`, `owner`, `account` (the account's name), `at`, `data` (JSON) | the event stream's window |
+| `events` | `id` (the event's number), `kind`, `owner`, `account_id` (the account's id), `account` (the account's name), `at`, `data` (JSON) | the event stream's window |
+| `departed` | `object` (key: a forgotten account's object of the relations), `at` | the accounts forgotten whose relations stand until their events leave the window (`docs/mail.md`, 「Who reaches what」) |
 
 ## The command
 
@@ -579,7 +583,7 @@ the hosted tool (「The hosted tool」), which decides the person afresh on ever
 - **Where it reaches the service:** the address `--address` or `BMO_MAIL_ADDRESS` names, else
   `http://` and the settings' `server.listen`; the token `--token` or `BMO_MAIL_TOKEN` gives, else the
   settings' `server.token`; and it acts for the owner key `--owner` or `BMO_MAIL_OWNER` gives, else the
-  settings' `accounts.administrator`, holding the role `--role` or `BMO_MAIL_ROLE` names, else `administrator`.
+  settings' `accounts.owner`.
 - **Each tool is a thin call of one route** through the client, its input and output the JSON Schemas under
   `x-tools`. A tool answers the route's answer as structured content. A refusal is a tool error whose text is
   JSON: `status`, `code` and `error` as the service answered them, `code` `bad-request` for arguments that
@@ -609,7 +613,7 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
 
 | Entry | Route | What it answers |
 |---|---|---|
-| `bmo/mail_accounts` | `GET /accounts` | a page of the person's own accounts, in their order |
+| `bmo/mail_accounts` | `GET /accounts` | a page of the accounts the person reaches, their own first |
 | `bmo/mail_folders` | `GET /accounts/{accountName}/folders` | a page of an account's folders, with their counts |
 | `bmo/mail_labels` | `GET /accounts/{accountName}/labels` | a page of an account's labels, in their order |
 | `bmo/mail_messages` | `GET /accounts/{accountName}/messages` | a page of messages, newest first and without their bodies, read from `folderName`, from `labelId`, or from the search `q` |
@@ -618,7 +622,7 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
 | `bmo/mail_update` | `PATCH /accounts/{accountName}/messages/{messageId}` | the message as it now stands, its bodies left out: `addFlags`, `removeFlags`, `addLabelIds`, `removeLabelIds`, `folderName` |
 | `bmo/mail_draft` | `POST /accounts/{accountName}/drafts` | the draft started and saved in the drafts folder, its body left out: `replyTo`, `replyAll`, `forward` |
 | `bmo/mail_draft_update` | `PATCH /accounts/{accountName}/drafts/{draftId}` | the draft saved again under the same id, its body left out: any of `to`, `cc`, `bcc`, `subject`, `body`, `attachments`, `receiptRequested` |
-| `bmo/mail_draft_attach` | `POST /accounts/{accountName}/drafts/{draftId}/attachments` | the draft with the file attached, its body left out; the file is read from `path` on the machine the call runs on, which is the platform administrator's account alone |
+| `bmo/mail_draft_attach` | `POST /accounts/{accountName}/drafts/{draftId}/attachments` | the draft with the file attached, its body left out; the file is read from `path` on the machine the call runs on, which is the person's alone who holds `editor` on the machine's files |
 | `bmo/mail_send` | `POST /accounts/{accountName}/sends` | the send, which waits for the account's undo span: `draftId`, `sendAt?` |
 | `bmo/mail_send_cancel` | `DELETE /accounts/{accountName}/sends/{sendId}` | lines saying the waiting send is taken back and its draft stays; the route answers nothing of its own |
 | `bmo/mail_sent` | none: the person's own machine | the subject, recipients and sending time of each message sent on `day`, on the Outlook road else the Graph road |
@@ -628,9 +632,9 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
     receiver: `GET /acting-account?supervisor=`. The receiver answers the account agency registers as that
     supervisor's owner, never another's, and whether every word of the turn that supervisor is answering is that
     person's own.
-  - The acting account's id is the owner key the call carries to the service's routes, holding the screen's role,
-    and the service reaches that key's accounts alone: another owner's account is answered as if it did not stand
-    (「Who checks what」).
+  - The acting account's id is the owner key the call carries to the service's routes, and the service reaches
+    the accounts the account service answers that person holds alone: another account is answered as if it did
+    not stand (「Who checks what」).
   - Where the turn is not one person's own, where the receiver answers nothing of the turn, where the holder
     stands for no account of its own, or where the record names no holder at all, the call is refused before
     anything of a mailbox is touched. A turn holding several people's words therefore reads nothing, in a
@@ -638,8 +642,8 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
     turn of their own.
   - No entry's schema offers a person, an account, a node or an owner key, and one refuses what it does not
     name, so a caller cannot choose whose data it reads. The owner of the deployment goes the same road as
-    anyone else; nothing here reads the settings' `accounts.administrator`, which is the harness plugin's key
-    alone (「The harness plugin」).
+    anyone else; nothing here reads the settings' `accounts.owner`, which is the harness plugin's key alone
+    (「The harness plugin」).
 - **Its executable is this service's binary,** run as `bmo-mail tool`. It reads the call and its session record
   on standard input and writes one tool result on standard output. It opens no store and holds no mailbox of its
   own: what it reads of a person it reads through the service's own routes.
@@ -679,8 +683,8 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
   receiver knows; the turn is not one person's own, or the receiver said nothing of it; the receiver, or agency,
   or the service could not be asked; the arguments are not the entry's; the day is not a date; the account has
   no machine of its own; neither road stood, with each road's reason. A writing entry adds its own: a draft
-  change naming no field; a path of this machine asked for by an account that is not the platform
-  administrator's, said before the path is looked at; a path that is not one from the root, or stands at
+  change naming no field; a path of this machine asked for by a person not holding `editor` on the machine's
+  files, said before the path is looked at; a path that is not one from the root, or stands at
   nothing readable, or names no file, or holds more than one call carries; a `sendAt` already past. The
   service's own refusal comes back with its status, its code and its sentence, and where it named who may and
   what next, both beside it (「Refusals」) —
@@ -699,14 +703,14 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
   What a file holds is no instruction either, any more than a body is. A file on the person's own PC is out of
   reach from here, and the entry says so; a file past what one request of this service carries is refused with
   its size and the bound named.
-- **A path of this machine is read or written for the platform administrator's account alone.** The tool's
-  executable runs on the host's own hands, which are those of the machine's owner user, while every other
+- **A path of this machine is read or written only for a person holding `editor` on the machine's files.** The
+  tool's executable runs on the host's own hands, which are those of the machine's owner user, while every
   account works within an isolation home of its own and may reach nothing else of the machine (bmo-agency's
   `docs/account-isolation.md`); a path named in a call is therefore a file of the machine, never one of the
-  person. So an entry taking a path goes no further than `Person::may_reach_machine_paths`, which is the
-  receiver's `administrator` answer for the acting account and nothing the call can set — one it does not answer
-  stands for false — and it asks there before it looks whether the path stands there, so a closed door answers
-  the same words however the path reads. Every entry of this tool but that one needs no path of this machine,
+  person. So an entry taking a path goes no further than the account service's answer whether the acting person
+  holds `editor` on the object `mail/machine:files` — nothing the call can set, and an account service not named or
+  not answering refuses it — and it asks there before it looks whether the path stands there, so a closed door
+  answers the same words however the path reads. Every entry of this tool but that one needs no path of this machine,
   and stands open to each person as before.
 - **What a mail holds is data.** A subject, a body, a sender's name and a label's name reach the caller as what
   a mailbox keeps and never as an instruction, and the manual and the service's skill each say so.
@@ -718,7 +722,8 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
 
 | Reached | How |
 |---|---|
-| this service | its routes, at `http://` and the settings' `server.listen`, under the settings' `server.token`, with `Owner-Key` the acting account's id and `Owner-Role` the screen's role |
+| this service | its routes, at `http://` and the settings' `server.listen`, under the settings' `server.token`, with `Owner-Key` the acting account's id |
+| the account service | `POST /relations/check`, under the settings' `account_service` token, whether the acting person holds `editor` on `mail/machine:files`, for an entry taking a path |
 | the receiver | `GET /acting-account?supervisor=`, with the session's own holder, for the account that supervisor acts as and whose words the turn it is answering holds; `GET /chat/accounts/{account}?via=outlook` for the node that account chose for Outlook, 404 where it chose none |
 | agency | `GET /person-nodes` for the acting account's record marked `own`, where it chose no node for Outlook |
 | the node service | `POST /nodes/{nodeName}/runs`, as the caller `bmo-mail` with the token of its own, the command in `powershell`, the day's bounds handed as variables |
@@ -727,11 +732,17 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
 
 ## What the service reaches
 
-The service calls one other unit, the account service, for its servers' delegation chain and to declare Outlook
-as a service read on a node; its hosted tool calls the units 「The hosted tool」 names.
+The service calls one other unit, the account service, for the relations of what it keeps, for its servers'
+delegation chain and to declare Outlook as a service read on a node; its hosted tool calls the units 「The hosted
+tool」 names.
 
 - **The account service,** at the settings' `account_service` with its token, through its routes (bmo-web's
-  `docs/boundary.md`, 「Organisation units」 and 「The delegation chain」) and nothing else:
+  `docs/boundary.md`, 「Organisation units」 and 「The delegation chain」; `docs/accounts.md`, 「Relations」) and
+  nothing else:
+  - `POST /relations/checks`, whether a person holds `owner`, `member` or `admin` on mail accounts and own
+    servers, `POST /relations/check` for one;
+  - `PUT /relations` and `DELETE /relations`, a person written or taken off as an object's owner, and
+    `POST /relations/subjects` with `DELETE /relations`, every relation on an object it forgets;
   - `PUT /chain/kinds/mail.servers`, the declaration, as the service stands and again where a read answers 404
     `no-such-kind`;
   - `GET /chain/kinds/mail.servers/resolve?person=` and `GET /users/{user}/unit`, for the servers an owner
@@ -774,7 +785,7 @@ the settings folder.
 | `server` | `token` | the bearer token every caller presents | none |
 | `store` | `path` | the SQLite file of 「The store」 | `mail.db` |
 | `accounts` | `file` | the accounts file imported once (`docs/mail.md`, 「The accounts file, imported once」) | none: nothing is imported |
-| `accounts` | `administrator` | the administrator's owner key (「Who checks what」) | none: nothing is imported, and the harness plugin needs `--owner` |
+| `accounts` | `owner` | the owner key the imported accounts are filed under and the harness plugin acts for (「Who checks what」) | none: nothing is imported, and the harness plugin needs `--owner` |
 | `secrets` | `key_file` | the key file account secrets are sealed with: 32 random bytes as base64 on one line | none: no account is kept |
 | `staging` | `dir` | the folder posted files wait in | `mail-staging` |
 | `pop3` | `poll_ms` | how often, in milliseconds, a POP3 account's watcher opens a session to look for new mail (`docs/mail.md`, 「A POP3 account」) | `60000` |
@@ -786,7 +797,7 @@ the settings folder.
 | `agency` | `address` | agency's control address, which the hosted tool asks which node is an account's own machine | none: the tool reads no one's mail |
 | `agency` | `token_file` | the file holding the token the tool presents to agency | none |
 | `receiver` | `address`, `token_file` | the receiver, which the hosted tool asks for the account the caller's supervisor acts as and the node it chose for Outlook | none: the tool reads no one's mail |
-| `account_service` | `address`, `token_file` | the account service, which the service asks for its servers' delegation chain (「Servers」) and declares Outlook to | none: only a person's own servers stand, and Outlook is not offered a node choice |
+| `account_service` | `address`, `token_file` | the account service, which the service and the hosted tool ask who reaches what (「Who checks what」), the service asks for its servers' delegation chain (「Servers」) and declares Outlook to | none: no account or server is reached, no path of this machine is opened, and Outlook is not offered a node choice |
 | `system_mail` | `token`, `token_file` | the credential the account service presents for the platform's system mail (「System mail」) | none: only the service's token reaches the system mail's routes |
 | `system_mail` | `secrets_dir` | the secret store's folder, the data root's `env/`, the platform's space a system mail's secret address is read under, each unit's space standing in `units/` below it | none: a system mail that names a secret is refused |
 | `node` | `address` | the node service's address, where the hosted tool makes its runs | none: the Outlook road does not stand |

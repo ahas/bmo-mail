@@ -113,7 +113,6 @@ async fn acting_account(
     axum::Json(json!({
       "supervisor": supervisor.clone(),
       "account": account,
-      "administrator": false,
       "personalTurn": true,
     }))
     .into_response()

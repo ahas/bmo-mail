@@ -6,6 +6,7 @@ mod baseline;
 mod console;
 mod import;
 mod pop3;
+mod relations;
 mod removal;
 mod road;
 mod sent_mail;

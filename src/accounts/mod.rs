@@ -12,6 +12,7 @@ use std::fmt;
 use sqlx::{SqliteConnection, SqlitePool};
 use tokio::sync::Notify;
 
+use crate::relations::account_object;
 use crate::routes::requests::{Asked, MailFault};
 use crate::secrets::Secrets;
 use crate::servers::{MailServer, server_on};
@@ -142,6 +143,18 @@ fn written(fields: &Fields) -> String {
 /// The secrets of an account sealed under its id.
 pub fn sealed(secrets: &Secrets, id: i64, fields: &Fields) -> Result<Vec<u8>, MailFault> {
   secrets.seal(id, written(fields).as_bytes()).map_err(MailFault::server)
+}
+
+/// Marks an account's object forgotten now, its relations to be removed once its events have left the window
+/// (`Relations::sweep`).
+async fn departed(connection: &mut SqliteConnection, id: i64) -> Result<(), MailFault> {
+  sqlx::query("INSERT OR REPLACE INTO departed (object, at) VALUES (?, ?)")
+    .bind(account_object(id))
+    .bind(chrono::Utc::now().timestamp_millis())
+    .execute(connection)
+    .await?;
+
+  Ok(())
 }
 
 /// Keeps an account on a connection already in a transaction, placed at `position`, and answers its id. Its
@@ -284,22 +297,7 @@ impl Accounts {
     Ok(accounts)
   }
 
-  /// The owner's accounts, in their order. An owner whose service keeps no key holds none.
-  pub async fn list(&self, owner: &str) -> Result<Vec<Account>, MailFault> {
-    if !self.sealing() {
-      return Ok(Vec::new());
-    }
-
-    let rows: Vec<Row> =
-      sqlx::query_as(&format!("SELECT {COLUMNS} FROM accounts WHERE owner = ? ORDER BY position, id"))
-        .bind(owner)
-        .fetch_all(&self.pool)
-        .await?;
-
-    self.all_opened(rows).await
-  }
-
-  /// Every account of every owner, for the watchers.
+  /// Every account of every owner, each owner's in their order.
   pub async fn all(&self) -> Result<Vec<Account>, MailFault> {
     if !self.sealing() {
       return Ok(Vec::new());
@@ -311,6 +309,32 @@ impl Accounts {
         .await?;
 
     self.all_opened(rows).await
+  }
+
+  /// Every account of a name, matched without regard to case, each owner's in the order of `all`.
+  pub async fn named(&self, name: &str) -> Result<Vec<Account>, MailFault> {
+    if !self.sealing() {
+      return Ok(Vec::new());
+    }
+
+    let rows: Vec<Row> =
+      sqlx::query_as(&format!("SELECT {COLUMNS} FROM accounts WHERE name = ? ORDER BY owner, position"))
+        .bind(name.trim().to_lowercase())
+        .fetch_all(&self.pool)
+        .await?;
+
+    self.all_opened(rows).await
+  }
+
+  /// Records the owner key whose owner relation the account service now holds for an account.
+  pub async fn related(&self, id: i64, key: &str) -> Result<(), MailFault> {
+    sqlx::query("UPDATE accounts SET related_to = ? WHERE id = ?")
+      .bind(key)
+      .bind(id)
+      .execute(&self.pool)
+      .await?;
+
+    Ok(())
   }
 
   /// The owner's account a name names, matched without regard to case.
@@ -432,6 +456,7 @@ impl Accounts {
       .bind(id)
       .execute(&mut *transaction)
       .await?;
+    departed(&mut transaction, id).await?;
 
     for table in ACCOUNT_TABLES {
       sqlx::query(&format!("DELETE FROM {table} WHERE account = ?"))
@@ -454,6 +479,7 @@ impl Accounts {
       .bind(account.id)
       .execute(&mut *transaction)
       .await?;
+    departed(&mut transaction, account.id).await?;
 
     for table in ACCOUNT_TABLES {
       sqlx::query(&format!("DELETE FROM {table} WHERE account = ?"))

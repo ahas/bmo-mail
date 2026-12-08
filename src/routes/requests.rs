@@ -1,4 +1,4 @@
-//! What every mail route stands on (`docs/api.md`, 「Keys」, 「Refusals」): the owner's account the path names
+//! What every mail route stands on (`docs/api.md`, 「Keys」, 「Refusals」): the account the path names among those the caller reaches
 //! and its mailbox, and the faults a route's work comes to. A fault of the request is refused under its status
 //! and code; anything else is the mail server not answering.
 
@@ -12,9 +12,10 @@ use axum::response::Response;
 
 use crate::accounts::Account;
 use crate::adapters::Mailbox;
-use crate::http::{CONFLICT, Call, NOT_FOUND, Refused, Standing, TOO_LARGE, UPSTREAM_FAILED};
+use crate::http::{CONFLICT, Call, FORBIDDEN, NOT_FOUND, Refused, Standing, TOO_LARGE, UPSTREAM_FAILED};
 use crate::keys::message_ref;
 use crate::mail::MailRef;
+use crate::relations::{Hold, account_object};
 
 /// A fault of a request: its status, its code and an English sentence for the log, and where the caller may not
 /// do what it asked, who may and the step it takes instead.
@@ -162,29 +163,73 @@ impl MailContext {
   }
 }
 
-/// The owner's account the path's `accountName` names. An account that does not stand, or is another
-/// owner's, is 404.
-pub async fn owned_account(call: &mut Call) -> Result<Account, Refused> {
+/// Every account the person an owner key names reaches, with how they hold it: those they own first, then those
+/// that belong to them or a unit of theirs, each in the order of the store (`docs/mail.md`, 「Who reaches
+/// what」).
+pub async fn reached_accounts(standing: &Standing, key: &str) -> Result<Vec<(Account, Hold)>, MailFault> {
+  let accounts = standing.accounts.all().await?;
+
+  held(standing, key, accounts).await
+}
+
+/// The accounts among `accounts` the person an owner key reaches, owned first.
+async fn held(
+  standing: &Standing,
+  key: &str,
+  accounts: Vec<Account>,
+) -> Result<Vec<(Account, Hold)>, MailFault> {
+  let objects: Vec<String> = accounts.iter().map(|account| account_object(account.id)).collect();
+  let holds = standing.relations.holds(key, &objects).await?;
+  let mut reached: Vec<(Account, Hold)> =
+    accounts.into_iter().zip(holds).filter(|(_, hold)| hold.reaches()).collect();
+
+  reached.sort_by_key(|(_, hold)| *hold);
+
+  Ok(reached)
+}
+
+/// The account the path's `accountName` names among those the caller reaches, one they own before one that
+/// belongs to them, with how they hold it. An account that does not stand, or that they do not reach, is 404.
+async fn named_account(call: &mut Call) -> Result<(Account, Hold), Refused> {
   let owner = call.owner()?;
   let name = call.key("accountName").await?;
+  let standing = Arc::clone(call.standing());
+  let accounts = standing.accounts.named(&name).await?;
 
-  call
-    .standing()
-    .accounts
-    .find(&owner, &name)
+  held(&standing, &owner, accounts)
     .await?
+    .into_iter()
+    .next()
     .ok_or_else(|| Refused::not_found("no account has that name"))
 }
 
-/// The route's work on the owner's account its path's `accountName` names, through the account's mailbox. An
-/// account that does not stand, or is another owner's, is 404; a fault of the request is refused under its
+/// The account the path's `accountName` names among those the caller reaches; 404 where they reach none.
+pub async fn reached_account(call: &mut Call) -> Result<Account, Refused> {
+  Ok(named_account(call).await?.0)
+}
+
+/// The account the path's `accountName` names, which the caller owns: 404 where they reach none of that name,
+/// 403 where the one they reach only belongs to them.
+pub async fn owned_account(call: &mut Call) -> Result<Account, Refused> {
+  match named_account(call).await? {
+    (account, Hold::Owner) => Ok(account),
+    _ => Err(
+      Refused::new(StatusCode::FORBIDDEN, FORBIDDEN, "only the account's owner changes or removes it")
+        .who_may("the account's owner")
+        .next("Ask the account's owner to make the change."),
+    ),
+  }
+}
+
+/// The route's work on an account the caller reaches that its path's `accountName` names, through the account's
+/// mailbox. An account that does not stand, or that the caller does not reach, is 404; a fault of the request is refused under its
 /// code and a fault of the mail server is a 502.
 pub async fn with_account<Work, Done>(call: &mut Call, work: Work) -> Result<Response, Refused>
 where
   Work: FnOnce(MailContext) -> Done,
   Done: Future<Output = Result<Response, MailFault>>,
 {
-  let account = owned_account(call).await?;
+  let account = reached_account(call).await?;
   let standing = Arc::clone(call.standing());
   let mailbox = standing.mailboxes.of(&account, &standing.context())?;
 

@@ -55,35 +55,6 @@ pub struct Health {
   pub version: String,
 }
 
-/// A role a reader holds, as bmo-ui's console plugin contract names it: an administrator holds every role a
-/// member holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum Role {
-  Administrator,
-  Member,
-}
-
-impl Role {
-  /// The role as the `Owner-Role` header and the manifest write it.
-  pub fn as_str(self) -> &'static str {
-    match self {
-      Self::Administrator => "administrator",
-      Self::Member => "member",
-    }
-  }
-
-  /// The role a header names, or none where it names neither.
-  pub fn named(name: &str) -> Option<Self> {
-    [Self::Administrator, Self::Member].into_iter().find(|role| role.as_str() == name)
-  }
-
-  /// Whether a reader holding this role may open what needs `needed`.
-  pub fn allows(self, needed: Self) -> bool {
-    self == Self::Administrator || self == needed
-  }
-}
-
 /// One event of the stream.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Event {

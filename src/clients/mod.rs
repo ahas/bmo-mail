@@ -154,6 +154,15 @@ impl Reach {
     self.send(self.request(Method::POST, path)?.json(body)).await
   }
 
+  /// `DELETE path` with `body`, read as `T`.
+  pub async fn delete<B: Serialize, T: DeserializeOwned>(
+    &self,
+    path: &str,
+    body: &B,
+  ) -> Result<T, Failure> {
+    self.send(self.request(Method::DELETE, path)?.json(body)).await
+  }
+
   async fn send<T: DeserializeOwned>(&self, request: RequestBuilder) -> Result<T, Failure> {
     let answer = request
       .send()
@@ -173,7 +182,10 @@ impl Reach {
       });
     }
 
-    serde_json::from_slice(&body)
+    // An answer with no body, a 204 among them, reads as JSON's null.
+    let body: &[u8] = if body.is_empty() { b"null" } else { &body };
+
+    serde_json::from_slice(body)
       .map_err(|why| Failure::Unreadable(format!("{}'s answer does not read: {why}", self.name)))
   }
 }

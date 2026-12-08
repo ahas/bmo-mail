@@ -26,8 +26,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::client::{ClientFailure, MailClient};
+use crate::relations::{EDITOR, MACHINE_FILES, Relations};
 use crate::settings::Settings;
-use crate::wire::Role;
 
 pub use inventory;
 
@@ -128,10 +128,10 @@ impl Calling {
       .map_err(|why| format!("The arguments are not the tool's: {why}"))
   }
 
-  /// The mail service, acting for the person this call answers with the role the screen's routes take.
+  /// The mail service, acting for the person this call answers.
   pub fn mail(&self) -> MailClient {
     MailClient::new(format!("http://{}", self.settings.server.listen), &self.settings.server.token)
-      .acting_for(self.person.account.clone(), Role::Member)
+      .acting_for(self.person.account.clone())
   }
 
   /// The deployment's settings, for an entry that reaches past the service.
@@ -144,11 +144,19 @@ impl Calling {
     &self.person.account
   }
 
-  /// Whether this call may have a file of the machine it runs on read or written for it: only where the receiver
-  /// answers the acting account as the platform administrator's own (`person`). An entry taking a path asks here
+  /// Whether this call may have a file of the machine it runs on read or written for it: only where the account
+  /// service answers that the person it acts for holds `editor` on the machine's files (`docs/api.md`, 「The
+  /// hosted tool」). The tool's executable reads and writes with the hands of the machine's owner user, so a path
+  /// named in a call is a file of the machine and never one of the person's. An entry taking a path asks here
   /// before it looks whether the path stands there.
-  pub fn may_reach_machine_paths(&self) -> bool {
-    self.person.may_reach_machine_paths()
+  pub async fn may_reach_machine_paths(&self) -> Result<bool, String> {
+    Relations::new(&self.settings)
+      .holds_relation(&self.person.account, EDITOR, MACHINE_FILES)
+      .await
+      .map_err(|_| {
+        "the account service could not be asked whether this person may reach the machine's files"
+          .to_owned()
+      })
   }
 
   /// The moment a day left out is read from.

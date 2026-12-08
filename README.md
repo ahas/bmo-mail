@@ -20,7 +20,7 @@ the bundle in `client/`, which the service serves with its manifest, as `docs/ap
 
 The testbed's `personal-data` check holds the personal-data rule (`PERSONAL-DATA.md`). The repository
 carries the old archive's import in `tests/import.rs`, the accounts in `tests/accounts.rs`:
-their routes, one owner key never reaching another's, the sealing of their secrets and the accounts file's
+their routes, who reaches an account by the account service's relations and only its owner changing it, the sealing of their secrets and the accounts file's
 import, the watcher over a dropped connection in `tests/watcher.rs`, a POP3 account against stand-in POP3 and
 submission servers in `tests/pop3.rs`: its inbox listed and read with an attachment, new mail told by `UIDL`, and
 a reply kept as a draft in the store and sent, the mail servers in `tests/servers.rs`: the accounts kept before servers

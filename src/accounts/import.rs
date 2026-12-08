@@ -1,8 +1,9 @@
 //! The accounts file imported once (`docs/mail.md`, 「The accounts file, imported once」): at start, while no
-//! import is recorded, each account the file names is kept as an account of its kind under the administrator's
-//! owner key, and everything the store already held under its address is moved under its id, in one
-//! transaction. Once the import is recorded the file is never read again; a change of the administrator's key
-//! carries the accounts the earlier key held to the new one.
+//! import is recorded, each account the file names is kept as an account of its kind filed under the owner key
+//! the settings name, and everything the store already held under its address is moved under its id, in one
+//! transaction. Once the import is recorded the file is never read again; a change of that key carries the
+//! accounts the earlier key held to the new one. Their owner relations are written by the relations' settling
+//! pass (`crate::relations`), which follows the key each is filed under.
 
 use sqlx::SqlitePool;
 
@@ -23,7 +24,7 @@ pub enum Imported {
   Now(usize),
   /// It was imported before; the file was not read.
   Before,
-  /// It waits, for the reason given: nothing named, no administrator, no key, or a file that does not read.
+  /// It waits, for the reason given: nothing named, no owner key, no key file, or a file that does not read.
   Waiting(String),
 }
 
@@ -37,7 +38,7 @@ async fn recorded(pool: &SqlitePool) -> Result<Option<String>, MailFault> {
   )
 }
 
-/// Carries every account of the earlier administrator's key, its own servers and its events, to the key the settings name
+/// Carries every account of the earlier owner key, its own servers and its events, to the key the settings name
 /// now. An account whose name the new key already holds stays where it was, said in the log by its name.
 async fn follow(pool: &SqlitePool, earlier: &str, now: &str) -> Result<(), MailFault> {
   let mut transaction = pool.begin().await?;
@@ -78,26 +79,24 @@ async fn follow(pool: &SqlitePool, earlier: &str, now: &str) -> Result<(), MailF
   transaction.commit().await?;
 
   for name in staying {
-    eprintln!(
-      "mail: the account {name} stays with the earlier administrator key; the new one holds that name"
-    );
+    eprintln!("mail: the account {name} stays with the earlier owner key; the new one holds that name");
   }
 
   Ok(())
 }
 
 /// Imports the accounts file the settings name, once; or, where it was imported before, carries the imported
-/// accounts to the administrator key the settings name now.
+/// accounts to the owner key the settings name now.
 pub async fn import_accounts_file(
   pool: &SqlitePool,
   accounts: &Accounts,
   settings: &Settings,
 ) -> Result<Imported, MailFault> {
-  let administrator = settings.accounts.administrator.trim();
+  let owner = settings.accounts.owner.trim();
 
   if let Some(earlier) = recorded(pool).await? {
-    if !administrator.is_empty() && administrator != earlier {
-      follow(pool, &earlier, administrator).await?;
+    if !owner.is_empty() && owner != earlier {
+      follow(pool, &earlier, owner).await?;
     }
 
     return Ok(Imported::Before);
@@ -107,8 +106,8 @@ pub async fn import_accounts_file(
     return Ok(Imported::Waiting("the settings name no accounts file".to_owned()));
   };
 
-  if administrator.is_empty() {
-    return Ok(Imported::Waiting("the settings name no administrator owner key".to_owned()));
+  if owner.is_empty() {
+    return Ok(Imported::Waiting("the settings name no owner key for the imported accounts".to_owned()));
   }
 
   let Ok(secrets) = accounts.secrets() else {
@@ -121,11 +120,11 @@ pub async fn import_accounts_file(
   };
   let mut transaction = pool.begin().await?;
   let first: Option<i64> = sqlx::query_scalar("SELECT MAX(position) FROM accounts WHERE owner = ?")
-    .bind(administrator)
+    .bind(owner)
     .fetch_one(&mut *transaction)
     .await?;
 
-  let holder = own_holder(administrator);
+  let holder = own_holder(owner);
   let incoming = kept_or_keep(&mut transaction, &holder, &config.imap).await?;
   let outgoing = kept_or_keep(&mut transaction, &holder, &config.smtp).await?;
 
@@ -141,7 +140,7 @@ pub async fn import_accounts_file(
       outgoing_server: Some(outgoing),
     };
     let position = first.unwrap_or(0) + index as i64 + 1;
-    let id = keep(&mut transaction, secrets, administrator, &keeping, position)
+    let id = keep(&mut transaction, secrets, owner, &keeping, position)
       .await
       .map_err(|_| MailFault::server(format!("the account {} could not be kept", one.key)))?;
 
@@ -153,8 +152,9 @@ pub async fn import_accounts_file(
         .await?;
     }
 
-    sqlx::query("UPDATE events SET owner = ? WHERE owner IS NULL AND account = ?")
-      .bind(administrator)
+    sqlx::query("UPDATE events SET owner = ?, account_id = ? WHERE owner IS NULL AND account = ?")
+      .bind(owner)
+      .bind(id)
       .bind(&one.key)
       .execute(&mut *transaction)
       .await?;
@@ -162,7 +162,7 @@ pub async fn import_accounts_file(
 
   sqlx::query("INSERT INTO imports (source, owner, count, at) VALUES (?, ?, ?, ?)")
     .bind(SOURCE)
-    .bind(administrator)
+    .bind(owner)
     .bind(config.accounts.len() as i64)
     .bind(chrono::Utc::now().timestamp_millis())
     .execute(&mut *transaction)

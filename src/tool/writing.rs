@@ -5,9 +5,9 @@
 //! body, which the reading entries give.
 //!
 //! Two of them reach further than the mailbox. A file is attached from a path on the machine this call runs on,
-//! where the session's own files stand, read whole and never held in the answer — and only for an account the
-//! receiver answers as the platform administrator's own, since this process reads as the machine's owner user
-//! (`person`). A send leaves the machine for its recipients, so it goes only on that person's own word and
+//! where the session's own files stand, read whole and never held in the answer — and only for a person the
+//! account service answers holds `editor` on the machine's files, since this process reads as the machine's owner
+//! user. A send leaves the machine for its recipients, so it goes only on that person's own word and
 //! always waits for the account's undo span, which `mail_send_cancel` takes back within.
 
 use std::path::Path;
@@ -174,8 +174,8 @@ struct AttachAsk {
   /// The draft's id, as `mail_draft` gives it.
   draft_id: String,
   /// The file to attach, by its path from the root on the machine this call runs on, where the session's own
-  /// files stand — read only for an account the receiver answers as the platform administrator's own, and
-  /// refused for every other before the path is looked at. A file on the person's own PC is not reached here.
+  /// files stand — read only for a person the account service answers holds `editor` on the machine's files,
+  /// and refused for every other before the path is looked at. A file on the person's own PC is not reached here.
   path: String,
   /// The name to show the file under; its own name where this is left out.
   #[serde(default)]
@@ -344,7 +344,7 @@ impl Entry for AttachFile {
     let ask: AttachAsk = call.ask()?;
 
     // Asked before the path is looked at, so a closed door answers the same words however the path reads.
-    if !call.may_reach_machine_paths() {
+    if !call.may_reach_machine_paths().await? {
       return Err(MACHINE_PATHS.to_owned());
     }
 

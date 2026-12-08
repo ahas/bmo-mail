@@ -176,7 +176,7 @@ pub async fn queue_send(
       };
 
       if let Some(send) = settled {
-        standing.events.publish(SEND_CHANGED, &account.owner, Some(&account.name), &send).await;
+        standing.events.publish(SEND_CHANGED, (&account).into(), &send).await;
       }
 
       tokio::time::sleep(SETTLED_KEPT).await;

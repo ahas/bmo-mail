@@ -3,7 +3,7 @@
   "info": {
     "title": "bmo-mail",
     "version": "0.0.0",
-    "description": "Mailboxes read, written and watched behind one API, each account an owner's and of the kind whose adapter reaches it: accounts, folders, messages and threads, drafts and sends, labels, rules, spam senders and settings; the console face beside them is bmo-chat's and stated there. Every route the screen uses takes the role the reader holds in `Owner-Role` and the opaque owner key the caller acts for in `Owner-Key`; a route that reads or changes an account reaches that owner's accounts alone. A mailbox's members nest under its account. Bodies are JSON with camelCase keys; times are integers of epoch milliseconds. A list is a page; a page of messages is newest first with a message's `at` as its cursor, and the small lists are paged by `position`. A key holding a slash stands in a path percent-encoded. Every failure is answered in the error shape with its status. The harness plugin's tools, each a thin call of one route, are stated under `x-tools`."
+    "description": "Mailboxes read, written and watched behind one API, each account an object of the platform's relations and of the kind whose adapter reaches it: accounts, folders, messages and threads, drafts and sends, labels, rules, spam senders and settings; the console face beside them is bmo-chat's and stated there. Every route the screen uses takes the account's id of the person the caller acts for in `Owner-Key`; a route that reads or changes an account reaches the accounts the account service answers that person holds `owner` or `member` on, and nothing else. A mailbox's members nest under its account. Bodies are JSON with camelCase keys; times are integers of epoch milliseconds. A list is a page; a page of messages is newest first with a message's `at` as its cursor, and the small lists are paged by `position`. A key holding a slash stands in a path percent-encoded. Every failure is answered in the error shape with its status. The harness plugin's tools, each a thin call of one route, are stated under `x-tools`."
   },
   "servers": [
     {
@@ -68,27 +68,16 @@
           "unauthorized",
           "forbidden",
           "bad-request",
-          "failed"
+          "failed",
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
-          {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
           {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -124,27 +113,16 @@
           "unauthorized",
           "forbidden",
           "bad-request",
-          "failed"
+          "failed",
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
-          {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
           {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -214,27 +192,15 @@
           "sign-in-failed",
           "unknown-authorization",
           "not-ready",
-          "failed"
+          "failed",
+          "upstream-failed"
         ],
         "parameters": [
-          {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
           {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -275,7 +241,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -288,23 +255,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -340,7 +294,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -353,23 +308,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -423,23 +365,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -487,7 +416,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -500,23 +430,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -596,7 +513,8 @@
           "unknown-message",
           "draft-not-placed",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -609,23 +527,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -666,7 +571,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -688,23 +594,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -740,7 +633,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -762,23 +656,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -815,7 +696,8 @@
           "not-found",
           "draft-not-placed",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -837,23 +719,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -903,7 +772,8 @@
           "too-large",
           "draft-not-placed",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -925,23 +795,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -989,7 +846,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -1002,23 +860,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -1085,7 +930,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -1107,23 +953,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -1171,7 +1004,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -1184,23 +1018,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -1267,7 +1088,8 @@
           "conflict",
           "too-many-labels",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -1280,23 +1102,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -1337,7 +1146,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -1359,23 +1169,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -1412,7 +1209,8 @@
           "not-found",
           "conflict",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -1434,23 +1232,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -1498,7 +1283,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -1511,23 +1297,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -1641,7 +1414,8 @@
           "not-found",
           "outside-trash",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -1663,23 +1437,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -1715,7 +1476,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -1737,23 +1499,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -1793,7 +1542,8 @@
           "unknown-folder",
           "not-offered",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -1815,23 +1565,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -1880,7 +1617,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -1911,23 +1649,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -1966,7 +1691,8 @@
           "not-found",
           "no-receipt-asked",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -1979,23 +1705,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -2044,7 +1757,8 @@
           "not-found",
           "unknown-folder",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -2057,23 +1771,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -2121,7 +1822,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -2134,23 +1836,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -2215,7 +1904,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -2228,23 +1918,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -2285,7 +1962,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -2307,23 +1985,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -2359,7 +2024,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -2381,23 +2047,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -2447,7 +2100,8 @@
           "no-recipients",
           "send-too-late",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -2460,23 +2114,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -2518,7 +2159,8 @@
           "not-found",
           "conflict",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -2540,23 +2182,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -2592,7 +2221,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -2614,23 +2244,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -2668,7 +2285,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -2681,23 +2299,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -2733,7 +2338,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -2746,23 +2352,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -2803,7 +2396,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -2825,23 +2419,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -2877,7 +2458,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -2899,23 +2481,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -2953,7 +2522,8 @@
           "bad-request",
           "not-found",
           "failed",
-          "upstream-failed"
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -2975,23 +2545,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -3042,27 +2599,16 @@
           "bad-request",
           "unknown-kind",
           "no-authorization",
-          "failed"
+          "failed",
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
-          {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
           {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -3110,7 +2656,9 @@
           "forbidden",
           "bad-request",
           "not-found",
-          "failed"
+          "failed",
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -3123,23 +2671,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -3182,27 +2717,16 @@
           "forbidden",
           "bad-request",
           "gone",
-          "failed"
+          "failed",
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
-          {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
           {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -3330,7 +2854,9 @@
           "unauthorized",
           "forbidden",
           "bad-request",
-          "failed"
+          "failed",
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -3343,15 +2869,14 @@
             }
           },
           {
-            "name": "Owner-Role",
+            "name": "Owner-Key",
             "in": "header",
-            "required": false,
-            "description": "The role the reader holds; a call carrying the console's credential names administrator.",
+            "required": true,
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
-              "enum": [
-                "administrator"
-              ]
+              "minLength": 1,
+              "maxLength": 200
             }
           },
           {
@@ -3403,7 +2928,9 @@
           "unauthorized",
           "forbidden",
           "bad-request",
-          "failed"
+          "failed",
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -3416,15 +2943,14 @@
             }
           },
           {
-            "name": "Owner-Role",
+            "name": "Owner-Key",
             "in": "header",
-            "required": false,
-            "description": "The role the reader holds; a call carrying the console's credential names administrator.",
+            "required": true,
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
-              "enum": [
-                "administrator"
-              ]
+              "minLength": 1,
+              "maxLength": 200
             }
           },
           {
@@ -3504,7 +3030,9 @@
           "unauthorized",
           "forbidden",
           "bad-request",
-          "failed"
+          "failed",
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -3517,15 +3045,14 @@
             }
           },
           {
-            "name": "Owner-Role",
+            "name": "Owner-Key",
             "in": "header",
-            "required": false,
-            "description": "The role the reader holds; a call carrying the console's credential names administrator.",
+            "required": true,
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
-              "enum": [
-                "administrator"
-              ]
+              "minLength": 1,
+              "maxLength": 200
             }
           }
         ]
@@ -3566,7 +3093,9 @@
           "unauthorized",
           "forbidden",
           "bad-request",
-          "failed"
+          "failed",
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -3579,15 +3108,14 @@
             }
           },
           {
-            "name": "Owner-Role",
+            "name": "Owner-Key",
             "in": "header",
-            "required": false,
-            "description": "The role the reader holds; a call carrying the console's credential names administrator.",
+            "required": true,
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
-              "enum": [
-                "administrator"
-              ]
+              "minLength": 1,
+              "maxLength": 200
             }
           }
         ]
@@ -3621,27 +3149,15 @@
           "bad-request",
           "not-found",
           "upstream-failed",
-          "failed"
+          "failed",
+          "not-ready"
         ],
         "parameters": [
-          {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
           {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -3687,30 +3203,16 @@
           "unauthorized",
           "forbidden",
           "bad-request",
-          "forbidden",
           "not-ready",
           "upstream-failed",
           "failed"
         ],
         "parameters": [
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -3774,7 +3276,6 @@
           "unauthorized",
           "forbidden",
           "bad-request",
-          "forbidden",
           "locked",
           "not-found",
           "not-ready",
@@ -3783,23 +3284,10 @@
         ],
         "parameters": [
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -3839,11 +3327,11 @@
           "forbidden",
           "bad-request",
           "not-found",
-          "forbidden",
           "locked",
           "server-in-use",
           "upstream-failed",
-          "failed"
+          "failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -3856,23 +3344,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -3908,7 +3383,8 @@
           "bad-request",
           "not-found",
           "upstream-failed",
-          "failed"
+          "failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -3921,23 +3397,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -3972,10 +3435,10 @@
           "forbidden",
           "bad-request",
           "not-found",
-          "forbidden",
           "locked",
           "upstream-failed",
-          "failed"
+          "failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -3988,23 +3451,10 @@
             }
           },
           {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
-          {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -4050,27 +3500,16 @@
           "unauthorized",
           "forbidden",
           "bad-request",
-          "failed"
+          "failed",
+          "upstream-failed",
+          "not-ready"
         ],
         "parameters": [
-          {
-            "name": "Owner-Role",
-            "in": "header",
-            "required": true,
-            "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "administrator",
-                "member"
-              ]
-            }
-          },
           {
             "name": "Owner-Key",
             "in": "header",
             "required": true,
-            "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -6509,7 +5948,7 @@
     },
     "responses": {
       "Error": {
-        "description": "A failure, in the common error shape. The codes:\n- `bad-request` (400): the body, the query or the path is not the shape the route takes\n- `unauthorized` (401): the bearer token is missing or wrong\n- `forbidden` (403): the role is missing or does not allow the screen's, or the owner key is missing\n- `no-route` (404): no route answers this method and path\n- `not-found` (404): nothing stands at the key the path names\n- `conflict` (409): an account's or a label's name is taken, or a send has already gone\n- `gone` (410): the events after the number asked for are no longer kept\n- `too-large` (413): a file or a message is past the size the submission server takes\n- `too-many-labels` (422): the account holds the most labels it may\n- `flag-not-settable` (422): a flag is not one a request may set\n- `unknown-label` (422): a body names a label the account does not hold\n- `unknown-folder` (422): a body names a folder the mailbox does not hold\n- `unknown-message` (422): a body names a message the account does not hold\n- `outside-trash` (422): a message to delete is not in spam or trash\n- `no-recipients` (422): a draft to send has no recipient\n- `send-too-late` (422): a send's sendAt is past the undo span from now\n- `no-receipt-asked` (422): the message asks for no read receipt\n- `draft-not-placed` (422): the server did not say where it put a saved draft\n- `unknown-kind` (422): a body names a kind of account the service does not declare\n- `sign-in-failed` (422): the account's servers did not take its sign-in\n- `no-authorization` (422): an authorization is asked for a kind that signs in by password\n- `unknown-authorization` (422): a body names an authorization that is not the owner's, has run out or was used\n- `failed` (500): the service failed\n- `upstream-failed` (502): the mail server did not answer, or failed\n- `not-ready` (503): the service has no key file to seal an account's secrets with",
+        "description": "A failure, in the common error shape. The codes:\n- `bad-request` (400): the body, the query or the path is not the shape the route takes\n- `unauthorized` (401): the bearer token is missing or wrong\n- `forbidden` (403): the owner key is missing, or the person it names holds no relation allowing what was asked\n- `no-route` (404): no route answers this method and path\n- `not-found` (404): nothing stands at the key the path names\n- `conflict` (409): an account's or a label's name is taken, or a send has already gone\n- `gone` (410): the events after the number asked for are no longer kept\n- `too-large` (413): a file or a message is past the size the submission server takes\n- `too-many-labels` (422): the account holds the most labels it may\n- `flag-not-settable` (422): a flag is not one a request may set\n- `unknown-label` (422): a body names a label the account does not hold\n- `unknown-folder` (422): a body names a folder the mailbox does not hold\n- `unknown-message` (422): a body names a message the account does not hold\n- `outside-trash` (422): a message to delete is not in spam or trash\n- `no-recipients` (422): a draft to send has no recipient\n- `send-too-late` (422): a send's sendAt is past the undo span from now\n- `no-receipt-asked` (422): the message asks for no read receipt\n- `draft-not-placed` (422): the server did not say where it put a saved draft\n- `unknown-kind` (422): a body names a kind of account the service does not declare\n- `sign-in-failed` (422): the account's servers did not take its sign-in\n- `no-authorization` (422): an authorization is asked for a kind that signs in by password\n- `unknown-authorization` (422): a body names an authorization that is not the owner's, has run out or was used\n- `failed` (500): the service failed\n- `upstream-failed` (502): the mail server or the account service did not answer, or failed\n- `not-ready` (503): the service has no key file to seal an account's secrets with, or no account service to ask relations of",
         "content": {
           "application/json": {
             "schema": {

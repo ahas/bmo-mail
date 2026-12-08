@@ -105,14 +105,13 @@ machine」). Whose person a call answers for, and when it answers at all, is `do
 
 ## Accounts and credentials
 
-- **An account belongs to an owner.** The owner is named by an opaque owner key the caller passes
-  with every request (`docs/api.md`, 「Who checks what」); the service never reads the console's login
-  accounts and checks nothing of the key but that it is given. Each owner has a list of their own, in
-  the order they put it. One owner key never sees, reads or changes another's account: every route
-  under an account answers an owner who does not hold it as if the account did not stand.
-- **An owner deleted for good takes their accounts with them.** The platform administrator's removal of an owner
-  forgets every account and every own server the owner key holds (`docs/api.md`, 「Removing an owner」); a unit's
-  removal forgets the servers its link holds that no account stands on any more.
+- **An account belongs to an owner,** the person who added it, named by the owner key the caller passes with
+  every request (`docs/api.md`, 「Who checks what」), and is filed under that key in the order its owner put it.
+  Who else reaches it is the account service's relations (「Who reaches what」); the service never reads the
+  console's login accounts.
+- **An owner deleted for good takes their accounts with them.** An owner's removal by whoever governs them
+  forgets every account and every own server filed under the owner key (`docs/api.md`, 「Removing an owner」); a
+  unit's removal forgets the servers its link holds that no account stands on any more.
 - **An account is of a kind,** the name of the adapter that reaches its mailbox. Each adapter declares
   its kind: how an account of it signs in, the fields a person writes to add one, and, for a kind reached
   through mail servers, the protocol of the incoming server it reads and of the outgoing server it sends
@@ -162,14 +161,39 @@ machine」). Whose person a call answers for, and when it answers at all, is `do
   drafts — takes back its sends still waiting, and lets its connections go. Its mailbox on the server
   is untouched.
 
+### Who reaches what
+
+- **Every mail account and every own server is an object of the account service's relations,**
+  `mail/account:<id>` and `mail/server:<id>`, and the service keeps no rule of its own beside them: no key, role or
+  setting reaches more than the relations give.
+- **The person who adds one is written its `owner`.** Anyone the console gives `member` on it — a person, or a
+  unit whose people then all reach it — reaches it besides. A person reaches an object they hold `owner` or
+  `member` on, as themselves or through a unit they stand in; one they reach nothing of is answered as if it did
+  not stand.
+- **Only its owner changes or removes it.** A person it belongs to as a member reads it, works its mailbox and
+  chooses it, and is refused a change of the account or the server itself.
+- **Removing an owner for good takes `admin` on each of their accounts and own servers,** which the account
+  service answers for whoever governs them; removing a unit takes writing the unit's link on the delegation chain.
+- **An owner key is the account's id of a person,** the whole number the account service names them by; a key
+  that is not one holds nothing.
+- **The filed-under key and the relation are kept together.** Each account and own server records the key it
+  was last written the owner of; at start, and until it succeeds, the service writes the owner relation of every
+  one whose filed-under key differs — one kept before the relations stood, one imported, one carried to another
+  key — and takes the earlier key's off.
+- **A forgotten account's relations outlive it for the event window,** a day, so whoever reached it still reads
+  its `account.deleted`; an hourly pass then removes every relation written on it. An own server's go with it.
+- **The events of an account** reach whoever reaches the account, asked of the account service as they are read.
+- **The hosted tool reads a path of this machine** only for a person holding `editor` on `mail/machine:files`
+  (`docs/api.md`, 「The hosted tool」).
+
 ### The accounts file, imported once
 
 - **A deployment that read its mailboxes from an accounts file moves them into the store once.** At
   start, while no import has been made, the service reads the file the setting `accounts.file` names
-  and keeps each account it names as an `imap-smtp` account of the administrator's owner key, in the
-  file's order, its password encrypted, on the file's IMAP and submission servers kept as the administrator's
-  own server records — a record the administrator already holds with the same settings is taken rather than
-  made again (「Mail servers」). What the store already kept for each account's address —
+  and keeps each account it names as an `imap-smtp` account filed under the setting's owner key, in the
+  file's order, its password encrypted, on the file's IMAP and submission servers kept as that key's own server
+  records — a record the key already holds with the same settings is taken rather than made again
+  (「Mail servers」). The person the key names is then written their owner (「Who reaches what」). What the store already kept for each account's address —
   labels, rules, settings, spam senders, the watcher's mark, the known addresses and the event window
   — stays that account's, so nothing it had is lost. The import is recorded, and from then on the file
   is not read again.
@@ -178,10 +202,10 @@ machine」). Whose person a call answers for, and when it answers at all, is `do
   `account <address> <login> <password>`, one per account; blank lines and `#` lines are passed over.
   A file that does not read is said in the log naming its line and never repeating it, since the line
   may hold a password, and nothing is imported.
-- **The administrator's owner key** is read from the setting `accounts.administrator`. The imported
-  accounts are that key's; a change of the setting carries the accounts and the own servers the earlier key
-  held to the new one at the next start. With no administrator key or no key file, the import waits, said in the
-  log, and the file stays unread.
+- **The owner key** is read from the setting `accounts.owner`. The imported accounts are filed under it; a change
+  of the setting carries the accounts and the own servers the earlier key held to the new one at the next start,
+  and their owner relation with them. With no owner key or no key file, the import waits, said in the log, and the
+  file stays unread.
 
 ## Mail servers
 
@@ -205,7 +229,8 @@ and submission servers one time, and each of its people adds only their address 
   account (「Accounts and credentials」); a server record is no secret, and is answered whole to whoever reaches
   it.
 - **Who holds a server.** Every record stands under one holder:
-  - **a person's own:** the owner key that made it, which alone reads, changes and chooses it;
+  - **a person's own:** filed under the owner key that made it, whose person is its owner and alone changes it;
+    whoever is given it as a member reads and chooses it too (「Who reaches what」);
   - **the platform's, or a company's or a unit's:** a link of the account service's delegation chain (bmo-web's
     `docs/accounts.md`, 「The delegation chain」), offered to every person whose chain the link stands on — the
     platform's to everyone, a company's to everyone of the company, a unit's to the people whose home unit is
@@ -221,9 +246,8 @@ and submission servers one time, and each of its people adds only their address 
 - **What a person reaches** is read afresh for each list and each choice: the servers of every link on their
   chain the account service resolves, down to the link whose lock cuts it, and their own. Their organisation's
   stand first, the company's and then each unit's down to their own unit, then the platform's, then their own.
-  A person the account service does not know — an owner key that is no user, the harness's — reaches the
-  platform's servers and their own; a service whose settings name no account service keeps no server of a link
-  and offers the person's own alone.
+  A person the account service does not know reaches the platform's servers and the own servers the relations
+  give them; a service whose settings name no account service reaches no server at all.
 - **An account keeps the servers it was added on.** A person who leaves a unit keeps the accounts on its servers;
   the servers are no longer offered to them for another account.
 - **A change of a server reaches every account on it,** at the next connection each one opens: the watchers
@@ -242,8 +266,8 @@ platform's outgoing servers, and a unit's own mail goes the same road, signed in
 service decides when such a mail goes, who reads it and in what words (bmo-web's `docs/accounts.md`, 「The
 platform's own mail」); this service only hands it to the server.
 
-- **The system mail is the platform administrator's alone.** It is set on the console's platform settings, and
-  its outgoing server is one of the platform's own server records, never a company's, a unit's or a person's.
+- **The system mail goes through the platform's servers alone.** It is set on the console's platform settings,
+  and its outgoing server is one of the platform's own server records, never a company's, a unit's or a person's.
   This service holds to that at every send: a send naming any server but one of the platform's outgoing servers
   is refused.
 - **The account service asks this service, under a credential of its own,** the one the setting
@@ -262,7 +286,7 @@ platform's own mail」); this service only hands it to the server.
 - **A send goes at once,** with no undo span and no waiting: the account service hears it went, or the
   server's refusal in a sentence of its own.
 - **Where this service is not installed,** or its settings name no credential for the account service, there is
-  no system mail, and the account service offers what stands in its place: the administrator's one-time link.
+  no system mail, and the account service offers what stands in its place: a one-time link.
 
 ## Where each piece of state lives
 
@@ -930,9 +954,10 @@ flowchart TD
 What the mail server's operator does by hand, in this order:
 
 1. Write the key file the deployment's `secrets.key_file` names — 32 random bytes as base64, readable
-   by the service's user alone — and name the administrator's owner key in `accounts.administrator`.
+   by the service's user alone — and, where an accounts file is imported, name the owner key in `accounts.owner`.
    Keep the key file beside the store's backups: a store without its key opens no account.
-2. Name the account service in `account_service`, so the platform's and the organisations' servers stand, and,
+2. Name the account service in `account_service`, so who reaches what is answered and the platform's and the
+   organisations' servers stand, and,
    for the platform's system mail, give the account service a credential of its own in `system_mail.token` (or
    its file) and the same value in the account service's `mail.token`, and name the secret store's folder in
    `system_mail.secrets_dir` (「The platform's system mail」).

@@ -18,11 +18,12 @@ use crate::writing::send::SEND_CHANGED;
 /// Where the schemas the routes refer to stand in the document.
 const SCHEMAS: &str = "/components/schemas";
 
-const DESCRIPTION: &str = "Mailboxes read, written and watched behind one API, each account an owner's and \
-  of the kind whose adapter reaches it: accounts, folders, messages and threads, drafts and sends, labels, \
-  rules, spam senders and settings; the console face beside them is bmo-chat's and stated there. Every route the screen uses \
-  takes the role the reader holds in `Owner-Role` and the opaque owner key the caller acts for in `Owner-Key`; \
-  a route that reads or changes an account reaches that owner's accounts alone. A mailbox's members nest under its \
+const DESCRIPTION: &str = "Mailboxes read, written and watched behind one API, each account an object of the \
+  platform's relations and of the kind whose adapter reaches it: accounts, folders, messages and threads, drafts \
+  and sends, labels, rules, spam senders and settings; the console face beside them is bmo-chat's and stated \
+  there. Every route the screen uses takes the account's id of the person the caller acts for in `Owner-Key`; a \
+  route that reads or changes an account reaches the accounts the account service answers that person holds \
+  `owner` or `member` on, and nothing else. A mailbox's members nest under its \
   account. Bodies are JSON with camelCase keys; times are integers of epoch \
   milliseconds. A list is a page; a page of messages is newest first with a message's `at` as its cursor, and \
   the small lists are paged by `position`. A key holding a slash stands in a path percent-encoded. Every \
@@ -36,7 +37,7 @@ const CODES: &[(&str, u16, &str)] = &[
   (
     "forbidden",
     403,
-    "the role is missing or does not allow the screen's, or the owner key is missing",
+    "the owner key is missing, or the person it names holds no relation allowing what was asked",
   ),
   ("no-route", 404, "no route answers this method and path"),
   ("not-found", 404, "nothing stands at the key the path names"),
@@ -66,8 +67,16 @@ const CODES: &[(&str, u16, &str)] = &[
     "a body names an authorization that is not the owner's, has run out or was used",
   ),
   ("failed", 500, "the service failed"),
-  ("upstream-failed", 502, "the mail server did not answer, or failed"),
-  ("not-ready", 503, "the service has no key file to seal an account's secrets with"),
+  (
+    "upstream-failed",
+    502,
+    "the mail server or the account service did not answer, or failed",
+  ),
+  (
+    "not-ready",
+    503,
+    "the service has no key file to seal an account's secrets with, or no account service to ask relations of",
+  ),
 ];
 
 /// The parameters of a query's schema, each property one.
@@ -104,31 +113,14 @@ fn operation_of(operation: Operation, generator: &mut SchemaGenerator) -> Value 
     })
     .collect();
 
-  let screen = operation.guard == Guard::Screen;
+  let owned = matches!(operation.guard, Guard::Screen | Guard::Console);
 
-  if operation.guard == Guard::Administrator {
-    parameters.push(json!({
-      "name": "Owner-Role",
-      "in": "header",
-      "required": false,
-      "description": "The role the reader holds; a call carrying the console's credential names administrator.",
-      "schema": { "type": "string", "enum": ["administrator"] },
-    }));
-  }
-
-  if screen {
-    parameters.push(json!({
-      "name": "Owner-Role",
-      "in": "header",
-      "required": true,
-      "description": "The role the reader holds; either allows the screen's, member. The console sets it for the person signed in.",
-      "schema": { "type": "string", "enum": ["administrator", "member"] },
-    }));
+  if owned {
     parameters.push(json!({
       "name": "Owner-Key",
       "in": "header",
       "required": true,
-      "description": "The opaque key of the owner the caller acts for; the console sets it for the person signed in.",
+      "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
       "schema": { "type": "string", "minLength": 1, "maxLength": 200 },
     }));
   }
@@ -139,7 +131,7 @@ fn operation_of(operation: Operation, generator: &mut SchemaGenerator) -> Value 
 
   let mut codes = vec!["unauthorized"];
 
-  if screen || operation.guard == Guard::Administrator {
+  if owned {
     codes.push("forbidden");
   }
 
@@ -150,9 +142,17 @@ fn operation_of(operation: Operation, generator: &mut SchemaGenerator) -> Value 
   codes.extend(operation.codes);
   codes.push("failed");
 
-  if operation.keys.iter().any(|(name, _)| *name == "accountName") {
+  if owned || operation.keys.iter().any(|(name, _)| *name == "accountName") {
     codes.push("upstream-failed");
   }
+
+  if owned {
+    codes.push("not-ready");
+  }
+
+  let mut listed = std::collections::HashSet::new();
+
+  codes.retain(|code| listed.insert(*code));
 
   let content = match operation.answer {
     Answer::Nothing => None,

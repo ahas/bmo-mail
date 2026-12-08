@@ -1,6 +1,7 @@
 //! The mail servers (`docs/api.md`, 「Servers」): the servers an owner reaches, a link's servers, each one kept,
 //! changed and removed, and a connection test. A server of a link is changed only once the delegation chain took
-//! the link's new list in the owner's name, so who may change it is the account service's word.
+//! the link's new list in the owner's name, and a person's own server is reached and changed by the relations the
+//! account service answers on it, so who may change either is the account service's word.
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
@@ -9,11 +10,12 @@ use crate::adapters::servers::MailAccount;
 use crate::http::{
   Answer, Call, Guard, Operation, Refused, Route, Standing, answer, inline, nothing, schema,
 };
+use crate::relations::{Hold, server_object};
 use crate::routes::requests::{Asked, MailFault};
 use crate::servers::organisation::Offering;
 use crate::servers::{
   MailServer, ServerDraft, ServerFields, account_count, chain_link, change, ids_held, keep, link_writers,
-  own_holder, probe, remove,
+  own_holder, probe, related, remove,
 };
 use crate::wire::{
   NewServer, NewServerTest, OutgoingServers, Page, Server, ServerHolder, ServerPatch, ServerQuery,
@@ -65,13 +67,40 @@ fn holder_of(server: &MailServer, offering: &[Offering]) -> ServerHolder {
   }
 }
 
-/// The servers an owner reaches: their organisation's, the platform's and their own, in that order.
-async fn reached(standing: &Standing, owner: &str) -> Result<(Vec<MailServer>, Vec<Offering>), MailFault> {
+/// The servers of the links the delegation chain offers an owner: their organisation's and the platform's.
+async fn offered(standing: &Standing, owner: &str) -> Result<(Vec<MailServer>, Vec<Offering>), MailFault> {
   let offering = standing.organisation.offering(owner).await?;
-  let holders: Vec<String> =
-    offering.iter().map(|one| one.link.clone()).chain([own_holder(owner)]).collect();
+  let links: Vec<String> = offering.iter().map(|one| one.link.clone()).collect();
 
-  Ok((standing.servers.held_by(&holders, None).await?, offering))
+  Ok((standing.servers.held_by(&links, None).await?, offering))
+}
+
+/// The people's own servers an owner reaches, those they own first, each with whether they own it and so may
+/// change it.
+async fn own_reached(standing: &Standing, owner: &str) -> Result<Vec<(MailServer, bool)>, MailFault> {
+  let servers = standing.servers.own().await?;
+  let objects: Vec<String> = servers.iter().map(|server| server_object(server.id)).collect();
+  let holds = standing.relations.holds(owner, &objects).await?;
+  let mut reached: Vec<(MailServer, Hold)> =
+    servers.into_iter().zip(holds).filter(|(_, hold)| hold.reaches()).collect();
+
+  reached.sort_by_key(|(_, hold)| *hold);
+
+  Ok(reached.into_iter().map(|(server, hold)| (server, hold == Hold::Owner)).collect())
+}
+
+/// The servers an owner reaches: their organisation's, the platform's and their own, in that order, each with
+/// whether they may change it from the list; a link's are changed through the link.
+async fn reached(
+  standing: &Standing,
+  owner: &str,
+) -> Result<(Vec<(MailServer, bool)>, Vec<Offering>), MailFault> {
+  let (servers, offering) = offered(standing, owner).await?;
+  let mut reached: Vec<(MailServer, bool)> = servers.into_iter().map(|server| (server, false)).collect();
+
+  reached.extend(own_reached(standing, owner).await?);
+
+  Ok((reached, offering))
 }
 
 /// A server the owner reaches, or a refusal as one they do not, for an account to stand on.
@@ -79,30 +108,34 @@ pub async fn reached_server(standing: &Standing, owner: &str, id: i64) -> Result
   let unknown = || MailFault::from(Asked::rule("unknown-server", "the owner reaches no server of that id"));
   let server = standing.servers.get(id).await?.ok_or_else(unknown)?;
 
-  if server.owner() == Some(owner) {
-    return Ok(server);
+  if server.owner().is_some() {
+    let hold = standing.relations.hold(owner, &server_object(id)).await?;
+
+    return if hold.reaches() { Ok(server) } else { Err(unknown()) };
   }
 
-  let (servers, _) = reached(standing, owner).await?;
+  let (servers, _) = offered(standing, owner).await?;
 
   servers.into_iter().find(|one| one.id == id).ok_or_else(unknown)
 }
 
-/// How the owner stands to a kept server: whether they may read it and whether they may change it. A server of
-/// another owner, or of a link they neither reach nor may read, is none.
+/// How the owner stands to a kept server: whether they may read it and whether they may change it. A person's own
+/// server they hold no relation on, or a server of a link they neither reach nor may read, is none.
 async fn standing_to(
   standing: &Standing,
   owner: &str,
   server: &MailServer,
 ) -> Result<Option<bool>, MailFault> {
-  if let Some(holder) = server.owner() {
-    return Ok((holder == owner).then_some(true));
+  if server.owner().is_some() {
+    let hold = standing.relations.hold(owner, &server_object(server.id)).await?;
+
+    return Ok(hold.reaches().then_some(hold == Hold::Owner));
   }
 
   match standing.organisation.writable(&server.holder, owner).await {
     Ok(writable) => Ok(Some(writable)),
     Err(MailFault::Asked(asked)) if asked.status == StatusCode::FORBIDDEN => {
-      let (servers, _) = reached(standing, owner).await?;
+      let (servers, _) = offered(standing, owner).await?;
 
       Ok(servers.iter().any(|one| one.id == server.id).then_some(false))
     }
@@ -177,13 +210,10 @@ impl Route for ListServers {
       None => {
         let (servers, offering) = reached(standing, &owner).await?;
 
-        for server in servers
-          .iter()
-          .filter(|one| query.direction.is_none_or(|direction| one.protocol().direction() == direction))
-        {
-          let mine = server.owner().is_some();
-
-          items.push(member(standing, server, holder_of(server, &offering), mine).await?);
+        for (server, may_change) in servers.iter().filter(|(one, _)| {
+          query.direction.is_none_or(|direction| one.protocol().direction() == direction)
+        }) {
+          items.push(member(standing, server, holder_of(server, &offering), *may_change).await?);
         }
       }
       Some(link) => {
@@ -252,9 +282,22 @@ impl Route for CreateServer {
     let mut transaction = standing.servers.pool().begin().await.map_err(MailFault::from)?;
     let id = keep(&mut transaction, &holder, &draft).await?;
     let ids = ids_held(&mut transaction, &holder).await?;
+    let own = new.link.is_none();
 
     write_link(standing, &holder, &owner, &ids).await?;
-    transaction.commit().await.map_err(MailFault::from)?;
+
+    if own {
+      standing.relations.own(&owner, &server_object(id)).await?;
+      related(&mut transaction, id, &owner).await?;
+    }
+
+    if let Err(why) = transaction.commit().await {
+      if own {
+        let _ = standing.relations.forget(&server_object(id)).await;
+      }
+
+      return Err(MailFault::from(why).into());
+    }
 
     let server = standing
       .servers
@@ -409,6 +452,11 @@ impl Route for DeleteServer {
     let ids = ids_held(&mut transaction, &server.holder).await?;
 
     write_link(standing, &server.holder, &owner, &ids).await?;
+
+    if server.owner().is_some() {
+      standing.relations.forget(&server_object(server.id)).await?;
+    }
+
     transaction.commit().await.map_err(MailFault::from)?;
 
     Ok(nothing())

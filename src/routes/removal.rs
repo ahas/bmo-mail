@@ -1,12 +1,17 @@
-//! The platform administrator's removal of an owner or an organisation unit for good (`docs/api.md`, 「Removing an
-//! owner」): what the service keeps of it, counted and forgotten.
+//! The removal of an owner or an organisation unit for good (`docs/api.md`, 「Removing an owner」): what the
+//! service keeps of it, counted and forgotten, by a person the account service answers governs all of it: one
+//! holding `admin` on each of the owner's accounts and own servers, or one who may write the unit's link on the
+//! delegation chain.
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use serde_json::json;
 
 use crate::announcements::ACCOUNT_DELETED;
+use crate::events::About;
 use crate::http::{Answer, Call, Guard, Operation, Refused, Route, Standing, answer, inline};
+use crate::relations::{ADMIN, account_object, server_object};
+use crate::routes::requests::MailFault;
 use crate::servers::own_holder;
 use crate::wire::{OwnerHeld, RemovalCounts, Removed, UnitHeld, UnitRemovalQuery};
 
@@ -29,6 +34,45 @@ async fn key(call: &mut Call, name: &str) -> Result<String, Refused> {
 /// The link a unit's servers stand under.
 fn unit_link(unit: &str) -> String {
   format!("unit:{unit}")
+}
+
+/// The refusal of a removal by a person who does not govern all it would take.
+fn not_governed(what: &str) -> Refused {
+  Refused::forbidden(format!("the person the owner key names does not govern {what}"))
+    .who_may(format!("a person the account service answers governs {what}"))
+    .next("Ask a person who governs it to remove it.")
+}
+
+/// Refuses an owner's removal unless the caller holds `admin` on every account and own server the owner key
+/// holds, as the account service answers it for whoever governs the owner.
+async fn govern_owner(standing: &Standing, caller: &str, owner: &str) -> Result<(), Refused> {
+  let accounts = standing.accounts.held_by_owner(owner).await?;
+  let servers = standing.servers.held_with_use(&own_holder(owner)).await?;
+  let objects = accounts
+    .iter()
+    .map(|(id, _)| account_object(*id))
+    .chain(servers.iter().map(|(id, _)| server_object(*id)));
+
+  for object in objects {
+    if !standing.relations.holds_relation(caller, ADMIN, &object).await? {
+      return Err(not_governed("the owner's accounts and servers"));
+    }
+  }
+
+  Ok(())
+}
+
+/// Refuses a unit's removal unless the caller may write the unit's link on the delegation chain, as the heads of
+/// the unit and of the units above it do.
+async fn govern_unit(standing: &Standing, caller: &str, unit: &str) -> Result<(), Refused> {
+  match standing.organisation.writable(&unit_link(unit), caller).await {
+    Ok(true) => Ok(()),
+    Ok(false) => Err(not_governed("the unit's servers")),
+    Err(MailFault::Asked(asked)) if asked.status == StatusCode::FORBIDDEN => {
+      Err(not_governed("the unit's servers"))
+    }
+    Err(fault) => Err(fault.into()),
+  }
 }
 
 async fn owner_held(standing: &Standing, owner: &str) -> Result<OwnerHeld, Refused> {
@@ -67,12 +111,17 @@ impl Route for CountOwnerRemoval {
     status: 200,
     answer: Answer::Json(inline::<RemovalCounts<OwnerHeld>>),
     codes: &[],
-    guard: Guard::Administrator,
+    guard: Guard::Console,
   };
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let caller = call.owner()?;
     let owner = key(&mut call, "owner").await?;
-    let counts = owner_held(&call.standing().clone(), &owner).await?;
+    let standing = call.standing().clone();
+
+    govern_owner(&standing, &caller, &owner).await?;
+
+    let counts = owner_held(&standing, &owner).await?;
 
     Ok(answer(StatusCode::OK, &RemovalCounts { counts }))
   }
@@ -96,23 +145,41 @@ impl Route for RemoveOwner {
     status: 200,
     answer: Answer::Json(inline::<Removed<OwnerHeld>>),
     codes: &[],
-    guard: Guard::Administrator,
+    guard: Guard::Console,
   };
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let caller = call.owner()?;
     let owner = key(&mut call, "owner").await?;
     let standing = call.standing().clone();
     let mut removed = OwnerHeld::default();
 
+    govern_owner(&standing, &caller, &owner).await?;
+
     for (id, name) in standing.accounts.held_by_owner(&owner).await? {
+      standing.relations.forget(&account_object(id)).await?;
       standing.accounts.forget_id(id).await?;
       standing.sends.cancel_account(id);
       standing.mailboxes.forget(id).await;
       standing
         .events
-        .publish(ACCOUNT_DELETED, &owner, Some(&name), &json!({ "name": name }))
+        .publish(
+          ACCOUNT_DELETED,
+          About {
+            id,
+            owner: &owner,
+            name: &name,
+          },
+          &json!({ "name": name }),
+        )
         .await;
       removed.accounts += 1;
+    }
+
+    for (id, uses) in standing.servers.held_with_use(&own_holder(&owner)).await? {
+      if uses == 0 {
+        standing.relations.forget(&server_object(id)).await?;
+      }
     }
 
     removed.servers = standing.servers.forget_unused(&own_holder(&owner)).await?;
@@ -144,13 +211,18 @@ impl Route for CountUnitRemoval {
     status: 200,
     answer: Answer::Json(inline::<RemovalCounts<UnitHeld>>),
     codes: &[],
-    guard: Guard::Administrator,
+    guard: Guard::Console,
   };
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     call.query::<UnitRemovalQuery>()?;
+    let caller = call.owner()?;
     let unit = key(&mut call, "unit").await?;
-    let counts = unit_held(&call.standing().clone(), &unit).await?;
+    let standing = call.standing().clone();
+
+    govern_unit(&standing, &caller, &unit).await?;
+
+    let counts = unit_held(&standing, &unit).await?;
 
     Ok(answer(StatusCode::OK, &RemovalCounts { counts }))
   }
@@ -174,14 +246,18 @@ impl Route for RemoveUnit {
     status: 200,
     answer: Answer::Json(inline::<Removed<UnitHeld>>),
     codes: &[],
-    guard: Guard::Administrator,
+    guard: Guard::Console,
   };
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     call.query::<UnitRemovalQuery>()?;
+    let caller = call.owner()?;
     let unit = key(&mut call, "unit").await?;
-    let before = unit_held(&call.standing().clone(), &unit).await?;
     let standing = call.standing().clone();
+
+    govern_unit(&standing, &caller, &unit).await?;
+
+    let before = unit_held(&standing, &unit).await?;
     let servers = standing.servers.forget_unused(&unit_link(&unit)).await?;
     let removed = UnitHeld {
       servers,

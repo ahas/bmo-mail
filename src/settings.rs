@@ -65,16 +65,17 @@ pub struct Store {
   pub path: PathBuf,
 }
 
-/// The accounts file imported once, and the administrator's owner key (`docs/mail.md`, 「The accounts file,
-/// imported once」).
+/// The accounts file imported once, and the owner key its accounts are filed under (`docs/mail.md`, 「The accounts
+/// file, imported once」).
 #[derive(Clone, Debug, Deserialize)]
 pub struct Accounts {
   /// The file; an empty one is none, and nothing is imported.
   #[serde(default)]
   pub file: Option<PathBuf>,
-  /// The administrator's owner key; empty where none is named.
-  #[serde(default)]
-  pub administrator: String,
+  /// The owner key the imported accounts are filed under and the harness plugin acts for: the account's id of a
+  /// person; empty where none is named. An earlier settings file names it `administrator`.
+  #[serde(default, alias = "administrator")]
+  pub owner: String,
 }
 
 /// The key file an account's secrets are sealed with (`docs/mail.md`, 「Accounts and credentials」).

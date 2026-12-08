@@ -7,11 +7,6 @@ use std::path::Path;
 use bmo_console_face::{BundleFolder, ConsoleFace};
 
 use crate::settings::{Console, Settings};
-use crate::wire::Role;
-
-/// The least role a reader holds to open the screen, and so the floor of every route the screen uses. The
-/// declaration names the same role.
-pub const SCREEN_ROLE: Role = Role::Member;
 
 /// Every manifest field the service decides.
 pub const DECLARATION: &str = include_str!("console.json");

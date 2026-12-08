@@ -22,6 +22,7 @@ pub mod mcp;
 pub mod members;
 pub mod openapi;
 pub mod pop3;
+pub mod relations;
 pub mod routes;
 pub mod rules;
 pub mod secrets;
@@ -36,6 +37,7 @@ pub mod wording;
 pub mod writing;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::net::TcpListener;
 
@@ -69,6 +71,50 @@ fn secrets_of(settings: &Settings) -> Result<Option<Secrets>, String> {
     .map_err(|why| why.to_string())
 }
 
+/// How long a settling pass of the relations the account service did not answer waits before the next.
+const SETTLE_AGAIN: Duration = Duration::from_secs(60);
+/// How often the relations of the accounts forgotten are looked for, once the relations are settled.
+const SWEEP_EVERY: Duration = Duration::from_secs(60 * 60);
+
+/// Writes the owner relation of what the store keeps under a key it was not related to (`docs/mail.md`, 「Who
+/// reaches what」), again after a while until a pass meets no failure, then removes the relations of each account
+/// forgotten once its events have left the window, every hour; nothing where the settings name no account
+/// service.
+async fn keep_related(standing: Arc<Standing>) {
+  if !standing.relations.named() {
+    return;
+  }
+
+  loop {
+    match standing.relations.settle(standing.store.pool()).await {
+      Ok(settled) => {
+        if settled.unrelated > 0 {
+          eprintln!(
+            "mail: {} accounts and own servers are filed under a key that names no person and are reached by nobody",
+            settled.unrelated
+          );
+        }
+
+        break;
+      }
+      Err(why) => {
+        eprintln!("mail: the relations of what the store keeps are not settled yet: {why:?}");
+        tokio::time::sleep(SETTLE_AGAIN).await;
+      }
+    }
+  }
+
+  loop {
+    let before = chrono::Utc::now().timestamp_millis() - events::KEPT_MS;
+
+    if let Err(why) = standing.relations.sweep(standing.store.pool(), before).await {
+      eprintln!("mail: the relations of the accounts forgotten are not removed yet: {why:?}");
+    }
+
+    tokio::time::sleep(SWEEP_EVERY).await;
+  }
+}
+
 /// Opens the store and the key, imports the accounts file where it waits, starts the watchers, then answers the
 /// routes on the settings' address until the process is told to stop; then ends the event streams, waits for
 /// the calls in flight, and lets the watchers and every account's connection go.
@@ -97,6 +143,8 @@ pub async fn serve(settings: Settings) -> Result<(), String> {
     Ok(Imported::Waiting(_)) => {}
     Err(why) => eprintln!("mail: the accounts file could not be imported: {why:?}"),
   }
+
+  tokio::spawn(keep_related(Arc::clone(&standing)));
 
   let declaring = Arc::clone(&standing);
 
