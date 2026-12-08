@@ -62,8 +62,7 @@ pub fn segment(key: &str) -> String {
   utf8_percent_encode(key, SEGMENT).to_string()
 }
 
-/// The client of one service: its address, its bearer token, and the owner key it acts for with the role it
-/// holds.
+/// The client of one service: its address, its bearer token, and the owner key it acts for.
 #[derive(Clone)]
 pub struct MailClient {
   address: String,

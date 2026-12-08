@@ -29,9 +29,10 @@ enum Word {
     /// The service's bearer token; the settings' `server.token` where none is given.
     #[arg(long, env = "BMO_MAIL_TOKEN")]
     token: Option<String>,
-    /// The owner key the tools act for; the settings' `accounts.owner` where none is given.
+    /// The owner key the tools act for: the account id of the person the plugin's harness works for. It grants
+    /// nothing; the service answers that key what its relations give it.
     #[arg(long, env = "BMO_MAIL_OWNER")]
-    owner: Option<String>,
+    owner: String,
   },
   /// How a console reaches the service, as one JSON object the testbed's console probe reads; it prints both
   /// credentials, so only the deployment runs it.
@@ -123,7 +124,6 @@ async fn main() -> ExitCode {
     } => {
       let address = address.unwrap_or_else(|| format!("http://{}", settings.server.listen));
       let token = token.unwrap_or_else(|| settings.server.token.clone());
-      let owner = owner.unwrap_or_else(|| settings.accounts.owner.clone());
 
       bmo_mail::mcp::serve(MailClient::new(address, token).acting_for(owner)).await
     }

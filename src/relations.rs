@@ -270,8 +270,9 @@ impl Relations {
   }
 
   /// Writes the owner relation of every account and own server the store files under a key other than the one
-  /// last related to it — one kept before the relations stood, one the accounts file imported, one carried to
-  /// another key — removing the earlier key's, and records the key it wrote. A key that names no person is left
+  /// last related to it — one kept before the relations stood, or one the accounts file imported — removing the
+  /// earlier key's, and records the key it wrote. The store records no person beside an owner, so it writes no
+  /// `member` relation. A key that names no person is left
   /// unrelated and counted; a failure of the account service stops the pass, which the next one takes up.
   pub async fn settle(&self, pool: &SqlitePool) -> Result<Settled, MailFault> {
     self.service()?;

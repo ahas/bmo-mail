@@ -16,9 +16,6 @@ path = "mail.db"
 # The accounts file imported once into the store (docs/mail.md, 「The accounts file, imported once」) has no
 # default: an instance run from source imports nothing.
 file = ""
-# The owner key the imported accounts are filed under and the harness plugin acts for: a person's account id
-# on the account service. A deployment names its own.
-owner = ""
 
 [secrets]
 # The key file an account's secrets are sealed with: 32 random bytes as base64 on one line. It has no default:

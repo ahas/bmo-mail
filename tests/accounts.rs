@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use bmo_mail::accounts::file::parse_accounts_file;
 use bmo_mail::accounts::import::{Imported, import_accounts_file};
 use bmo_mail::accounts::{Account, Keeping};
 use bmo_mail::client::{ClientFailure, MailClient};
@@ -481,6 +482,7 @@ async fn filed_under(standing: &Standing, owner: &str) -> Vec<Account> {
 }
 
 const ACCOUNTS_FILE: &str = "# the stand-in server
+owner 21
 imap 127.0.0.1 993 imap.example.com
 smtp 127.0.0.1 587 -
 account first@example.com first-login first-password
@@ -497,17 +499,14 @@ async fn the_accounts_file_is_imported_once_with_what_the_store_held() {
   std::fs::write(&key_file, base64_of(&KEY)).expect("the key file is written");
 
   let (relations, service_keys) = stand_in().await;
-  let keys = |owner: &str| {
-    let mut keys = vec![
-      ("BMO_MAIL_ACCOUNTS__FILE", file.display().to_string()),
-      ("BMO_MAIL_ACCOUNTS__OWNER", owner.to_owned()),
-      ("BMO_MAIL_SECRETS__KEY_FILE", key_file.display().to_string()),
-    ];
+  let mut keys = vec![
+    ("BMO_MAIL_ACCOUNTS__FILE", file.display().to_string()),
+    ("BMO_MAIL_SECRETS__KEY_FILE", key_file.display().to_string()),
+  ];
 
-    keys.extend(service_keys.iter().cloned());
-    keys
-  };
-  let read = settings(&folder, &keys("21"));
+  keys.extend(service_keys.iter().cloned());
+
+  let read = settings(&folder, &keys);
   let store = Store::open(&read.store.path).await.expect("the store opens");
   let pool = store.pool();
 
@@ -609,19 +608,24 @@ async fn the_accounts_file_is_imported_once_with_what_the_store_held() {
   std::fs::remove_file(&file).expect("the accounts file goes");
   assert_eq!(import_accounts_file(pool, &standing.accounts, &read).await.unwrap(), Imported::Before);
   assert_eq!(filed_under(&standing, "21").await.len(), 2);
+}
 
-  let moved_on = settings(&folder, &keys("22"));
+#[test]
+fn an_accounts_file_names_whose_accounts_it_holds() {
+  let unowned = ACCOUNTS_FILE.replace("owner 21\n", "");
+  let twice = ACCOUNTS_FILE.replace("owner 21\n", "owner 21\nowner 22\n");
+  let named = ACCOUNTS_FILE.replace("owner 21\n", "owner tester\n");
 
-  assert_eq!(
-    import_accounts_file(pool, &standing.accounts, &moved_on).await.unwrap(),
-    Imported::Before
-  );
-  assert!(filed_under(&standing, "21").await.is_empty());
+  assert_eq!(parse_accounts_file(ACCOUNTS_FILE).expect("the file reads").owner, "21");
 
-  let followed = filed_under(&standing, "22").await;
-
-  assert_eq!(followed.len(), 2);
-  assert_eq!(followed[0].incoming.as_ref().and_then(|server| server.owner()), Some("22"));
-  assert_eq!(standing.relations.settle(pool).await.unwrap().related, 4);
-  assert_eq!(relations.lock().unwrap().on(&first), [("user:22".to_owned(), "owner".to_owned())]);
+  for (text, why) in [
+    (unowned.as_str(), "mail accounts file: it needs an owner line"),
+    (twice.as_str(), "mail accounts file, line 3: a second owner line"),
+    (
+      named.as_str(),
+      "mail accounts file, line 2: an owner line names an account id, which is a number",
+    ),
+  ] {
+    assert_eq!(parse_accounts_file(text).unwrap_err().to_string(), why);
+  }
 }

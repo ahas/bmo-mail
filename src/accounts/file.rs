@@ -1,10 +1,12 @@
-//! The mail accounts file (`docs/mail.md`, 「The accounts file, imported once」): the IMAP and submission
-//! servers and one login per account, read once at start until its accounts are imported. It is a secret, so
+//! The mail accounts file (`docs/mail.md`, 「The accounts file, imported once」): the person whose accounts it
+//! holds, the IMAP and submission servers and one login per account, read once at start until its accounts are
+//! imported. It is a secret, so
 //! nothing read from it but an account's address ever leaves this module's callers for a log line or an
 //! answer.
 //!
-//! Its line syntax is this service's own: `imap <host> <port> <tls name>`, `smtp <host> <port> <tls name>`
-//! and `account <address> <login> <password>`, with blank lines and `#` lines passed over.
+//! Its line syntax is this service's own: `owner <account id>`, `imap <host> <port> <tls name>`,
+//! `smtp <host> <port> <tls name>` and `account <address> <login> <password>`, with blank lines and `#` lines
+//! passed over.
 
 use std::fmt;
 
@@ -33,6 +35,8 @@ impl fmt::Debug for FileAccount {
 /// The accounts file, read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MailConfig {
+  /// The owner key the accounts are filed under: the account id of the person they belong to.
+  pub owner: String,
   pub imap: ServerDraft,
   pub smtp: ServerDraft,
   pub accounts: Vec<FileAccount>,
@@ -78,6 +82,7 @@ fn local_part(address: &str) -> Option<&str> {
 
 /// Reads the file's text.
 pub fn parse_accounts_file(text: &str) -> Result<MailConfig, MailAccountsError> {
+  let mut owner: Option<String> = None;
   let mut imap = None;
   let mut smtp = None;
   let mut accounts: Vec<FileAccount> = Vec::new();
@@ -93,6 +98,19 @@ pub fn parse_accounts_file(text: &str) -> Result<MailConfig, MailAccountsError> 
     let words: Vec<&str> = line.split_whitespace().collect();
 
     match words.split_first() {
+      Some((&"owner", rest)) => {
+        let [id] = rest else {
+          return Err(fault(number, "an owner line is <account id>"));
+        };
+
+        if !id.bytes().all(|byte| byte.is_ascii_digit()) {
+          return Err(fault(number, "an owner line names an account id, which is a number"));
+        }
+
+        if owner.replace((*id).to_owned()).is_some() {
+          return Err(fault(number, "a second owner line"));
+        }
+      }
       Some((&"imap", rest)) => imap = Some(server(Protocol::Imap, rest, number)?),
       Some((&"smtp", rest)) => smtp = Some(server(Protocol::Smtp, rest, number)?),
       Some((&"account", rest)) => {
@@ -119,6 +137,10 @@ pub fn parse_accounts_file(text: &str) -> Result<MailConfig, MailAccountsError> 
     }
   }
 
+  let Some(owner) = owner else {
+    return Err(MailAccountsError(": it needs an owner line".to_owned()));
+  };
+
   let (Some(imap), Some(smtp)) = (imap, smtp) else {
     return Err(MailAccountsError(": it needs an imap line and an smtp line".to_owned()));
   };
@@ -128,6 +150,7 @@ pub fn parse_accounts_file(text: &str) -> Result<MailConfig, MailAccountsError> 
   }
 
   Ok(MailConfig {
+    owner,
     imap,
     smtp,
     accounts,

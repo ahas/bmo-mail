@@ -59,10 +59,9 @@ flowchart TD
 - **Where the delegation chain judges a mail server's link,** the chain answers whether the person writes it.
 - **Where the settings name no account service,** every route that reads or changes an account or a server is
   refused 503 `not-ready`; where it is named and does not answer, 502 `upstream-failed`.
-- **The accounts' owner key** is the setting `accounts.owner`. The accounts imported from the accounts file are
-  filed under it and its person is written their owner (`docs/mail.md`, 「The accounts file, imported once」), and
-  the harness plugin acts for it unless it is told another (「The harness plugin」). It is an owner key like any
-  other: no route turns on it.
+- **No setting names a person.** The accounts imported from the accounts file are filed under the owner the file
+  itself names (`docs/mail.md`, 「The accounts file, imported once」), and the harness plugin acts for the key it is
+  started with (「The harness plugin」); either is an owner key like any other, and no route turns on it.
 - **The account service's system sends** present the credential the setting `system_mail.token` names, which
   reaches the system mail's routes and nothing else (「System mail」); the service's token reaches them as well.
 - **The service listens on a loopback address,** so only this machine reaches it.
@@ -533,7 +532,7 @@ back; neither wait gives up.
 |---|---|---|
 | `servers` | `id` (its own), `holder` (`owner:` and the owner key for a person's own, else the chain's link, `platform` or `unit:<id>`), `protocol`, `name`, `host`, `port`, `security`, `tls_name` (null for the host), `auth`, `created_at`, `related_to` (the owner key last written the own server's owner, null before) | the mail servers (`docs/mail.md`, 「Mail servers」) |
 | `accounts` | `id` (its own), `owner`, `name`, `kind`, `address`, `position`, `settings` (JSON: the login), `incoming_server` and `outgoing_server` (the servers' ids, null for a kind that names none), `secret` (the sealed secrets), `created_at`, `related_to` (the owner key last written its owner, null before); unique `owner`, `name` | the accounts (`docs/mail.md`, 「Accounts and credentials」) |
-| `imports` | `source` (key), `owner`, `count`, `at` | the record that the accounts file was imported, and for which owner key |
+| `imports` | `source` (key), `owner`, `count`, `at` | the record that the accounts file was imported, and the owner key its file named |
 | `labels` | `account`, `id`, `name`, `color`, `position`, `created_at`; key `account`, `id` | the account's labels |
 | `rules` | `id` (its own), `account`, `position`, `enabled`, `match`, `conditions` and `actions` (JSON), `created_at`; indexed by `account`, `position` | the filter rules |
 | `settings` | `account` (key), `signature`, `receipt_default`, `show_images`, `undo_send_ms` | the account's settings |
@@ -568,7 +567,7 @@ back; neither wait gives up.
 
 `bmo_mail::client`, in the repository's crate: one method for each route, sending and reading the bodies the
 OpenAPI document states, and a refusal read back as its status, `code` and `error`. It carries the contract
-and no caller's policy: it acts for the owner key and the role it is given, and sends both on every call. A call
+and no caller's policy: it acts for the owner key it is given, and sends it on every call. A call
 waits for the service's answer, and ends on it or on the connection refused or broken. The
 console plugin bundle reads the same bodies through the TypeScript types generated from `docs/openapi.json` into
 `client/shared/openapi.ts`.
@@ -582,8 +581,9 @@ the hosted tool (「The hosted tool」), which decides the person afresh on ever
 
 - **Where it reaches the service:** the address `--address` or `BMO_MAIL_ADDRESS` names, else
   `http://` and the settings' `server.listen`; the token `--token` or `BMO_MAIL_TOKEN` gives, else the
-  settings' `server.token`; and it acts for the owner key `--owner` or `BMO_MAIL_OWNER` gives, else the
-  settings' `accounts.owner`.
+  settings' `server.token`; and it acts for the owner key `--owner` or `BMO_MAIL_OWNER` gives, which it needs:
+  the account id of the person its harness works for. That key is the plugin's own identity and grants nothing;
+  the service answers it what that person's relations give, as it answers the console.
 - **Each tool is a thin call of one route** through the client, its input and output the JSON Schemas under
   `x-tools`. A tool answers the route's answer as structured content. A refusal is a tool error whose text is
   JSON: `status`, `code` and `error` as the service answered them, `code` `bad-request` for arguments that
@@ -642,8 +642,7 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
     turn of their own.
   - No entry's schema offers a person, an account, a node or an owner key, and one refuses what it does not
     name, so a caller cannot choose whose data it reads. The owner of the deployment goes the same road as
-    anyone else; nothing here reads the settings' `accounts.owner`, which is the harness plugin's key alone
-    (「The harness plugin」).
+    anyone else.
 - **Its executable is this service's binary,** run as `bmo-mail tool`. It reads the call and its session record
   on standard input and writes one tool result on standard output. It opens no store and holds no mailbox of its
   own: what it reads of a person it reads through the service's own routes.
@@ -785,7 +784,6 @@ the settings folder.
 | `server` | `token` | the bearer token every caller presents | none |
 | `store` | `path` | the SQLite file of 「The store」 | `mail.db` |
 | `accounts` | `file` | the accounts file imported once (`docs/mail.md`, 「The accounts file, imported once」) | none: nothing is imported |
-| `accounts` | `owner` | the owner key the imported accounts are filed under and the harness plugin acts for (「Who checks what」) | none: nothing is imported, and the harness plugin needs `--owner` |
 | `secrets` | `key_file` | the key file account secrets are sealed with: 32 random bytes as base64 on one line | none: no account is kept |
 | `staging` | `dir` | the folder posted files wait in | `mail-staging` |
 | `pop3` | `poll_ms` | how often, in milliseconds, a POP3 account's watcher opens a session to look for new mail (`docs/mail.md`, 「A POP3 account」) | `60000` |

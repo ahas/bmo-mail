@@ -178,8 +178,9 @@ machine」). Whose person a call answers for, and when it answers at all, is `do
   that is not one holds nothing.
 - **The filed-under key and the relation are kept together.** Each account and own server records the key it
   was last written the owner of; at start, and until it succeeds, the service writes the owner relation of every
-  one whose filed-under key differs — one kept before the relations stood, one imported, one carried to another
-  key — and takes the earlier key's off.
+  one whose filed-under key differs — one kept before the relations stood, or one imported — and takes the
+  earlier key's off. The store records one person to an account or an own server, its owner, and nobody beside:
+  every `member` relation is the console's to give.
 - **A forgotten account's relations outlive it for the event window,** a day, so whoever reached it still reads
   its `account.deleted`; an hourly pass then removes every relation written on it. An own server's go with it.
 - **The events of an account** reach whoever reaches the account, asked of the account service as they are read.
@@ -190,22 +191,22 @@ machine」). Whose person a call answers for, and when it answers at all, is `do
 
 - **A deployment that read its mailboxes from an accounts file moves them into the store once.** At
   start, while no import has been made, the service reads the file the setting `accounts.file` names
-  and keeps each account it names as an `imap-smtp` account filed under the setting's owner key, in the
+  and keeps each account it names as an `imap-smtp` account filed under the owner key the file names, in the
   file's order, its password encrypted, on the file's IMAP and submission servers kept as that key's own server
   records — a record the key already holds with the same settings is taken rather than made again
   (「Mail servers」). The person the key names is then written their owner (「Who reaches what」). What the store already kept for each account's address —
   labels, rules, settings, spam senders, the watcher's mark, the known addresses and the event window
   — stays that account's, so nothing it had is lost. The import is recorded, and from then on the file
   is not read again.
-- **The file's lines** are the service's own syntax: `imap <host> <port> <tls name>` and
+- **The file's lines** are the service's own syntax: `owner <account id>` once, the account service's id of the
+  person whose accounts the file holds; `imap <host> <port> <tls name>` and
   `smtp <host> <port> <tls name>`, `-` as the TLS name for a plain connection, then
   `account <address> <login> <password>`, one per account; blank lines and `#` lines are passed over.
   A file that does not read is said in the log naming its line and never repeating it, since the line
   may hold a password, and nothing is imported.
-- **The owner key** is read from the setting `accounts.owner`. The imported accounts are filed under it; a change
-  of the setting carries the accounts and the own servers the earlier key held to the new one at the next start,
-  and their owner relation with them. With no owner key or no key file, the import waits, said in the log, and the
-  file stays unread.
+- **No setting names the owner.** The imported accounts stay filed under the key the file named, and pass to
+  another person only as any account does. With no key file, or a file naming no owner, the import waits, said
+  in the log.
 
 ## Mail servers
 
@@ -954,7 +955,7 @@ flowchart TD
 What the mail server's operator does by hand, in this order:
 
 1. Write the key file the deployment's `secrets.key_file` names — 32 random bytes as base64, readable
-   by the service's user alone — and, where an accounts file is imported, name the owner key in `accounts.owner`.
+   by the service's user alone — and, where an accounts file is imported, name its person on its `owner` line.
    Keep the key file beside the store's backups: a store without its key opens no account.
 2. Name the account service in `account_service`, so who reaches what is answered and the platform's and the
    organisations' servers stand, and,
