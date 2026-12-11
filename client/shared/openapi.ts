@@ -2668,9 +2668,9 @@ export interface operations {
                 /** @description One account's events. */
                 accountName?: string | null;
             };
-            header: {
+            header?: {
                 /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
-                "Owner-Key": string;
+                "Owner-Key"?: string;
             };
             path?: never;
             cookie?: never;

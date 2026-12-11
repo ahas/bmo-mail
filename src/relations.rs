@@ -31,6 +31,12 @@ pub const VIEWER: &str = "viewer";
 /// The object the files of the machine this service runs on are.
 pub const MACHINE_FILES: &str = "mail/machine:files";
 
+/// The object the event stream is, which the platform reads for the console's notices.
+pub const STREAM_EVENTS: &str = "mail/stream:events";
+
+/// The platform's own subject, which holds `owner` alone on an object the platform keeps for no person.
+const PLATFORM: &str = "system:root";
+
 /// A mail account as an object.
 pub fn account_object(id: i64) -> String {
   format!("mail/account:{id}")
@@ -170,6 +176,31 @@ impl Relations {
     Ok(allowed.first().copied().unwrap_or(false))
   }
 
+  /// Whether the account service says the platform's own subject views the event stream.
+  pub async fn platform_views_events(&self) -> Result<bool, MailFault> {
+    let service = self.service()?;
+    let check = Relation {
+      subject: PLATFORM.to_owned(),
+      relation: VIEWER,
+      object: STREAM_EVENTS.to_owned(),
+    };
+    let allowed = service.check(&[check]).await.map_err(|why| unanswered(&why))?;
+
+    Ok(allowed.first().copied().unwrap_or(false))
+  }
+
+  /// Writes the platform's own subject the owner of the event stream, which holds the viewer relation the
+  /// console's read of the stream is checked by.
+  async fn own_events(&self) -> Result<(), MailFault> {
+    let relation = Relation {
+      subject: PLATFORM.to_owned(),
+      relation: OWNER,
+      object: STREAM_EVENTS.to_owned(),
+    };
+
+    self.service()?.write(&relation).await.map_err(|why| unanswered(&why))
+  }
+
   /// Writes the person an owner key names the owner of an object; refused 403 for a key that names no person.
   pub async fn own(&self, key: &str, object: &str) -> Result<(), MailFault> {
     let service = self.service()?;
@@ -269,13 +300,15 @@ impl Relations {
     Ok(departed.len())
   }
 
-  /// Writes the owner relation of every account and own server the store files under a key other than the one
+  /// Writes the platform's owner relation on the event stream, then the owner relation of every account and own
+  /// server the store files under a key other than the one
   /// last related to it — one kept before the relations stood, or one the accounts file imported — removing the
   /// earlier key's, and records the key it wrote. The store records no person beside an owner, so it writes no
   /// `member` relation. A key that names no person is left
   /// unrelated and counted; a failure of the account service stops the pass, which the next one takes up.
   pub async fn settle(&self, pool: &SqlitePool) -> Result<Settled, MailFault> {
     self.service()?;
+    self.own_events().await?;
 
     let accounts: Vec<(i64, String, Option<String>)> =
       sqlx::query_as("SELECT id, owner, related_to FROM accounts WHERE related_to IS NOT owner")

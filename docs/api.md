@@ -28,7 +28,8 @@ flowchart TD
   alone. A missing or wrong token is answered 401 `unauthorized`, and an empty one lets no caller in. The
   console face's own routes take the console's credential alone (「The console plugin bundle」).
 - **Every route the screen uses needs `Owner-Key`,** the header bmo-ui's console plugin contract names
-  (「Who checks what」): every route here but `GET /health`. It is the account's id of the person the caller acts
+  (「Who checks what」): every route here but `GET /health` and, where the call is the console's own read for its
+  notices, `GET /events` (「The event stream」). It is the account's id of the person the caller acts
   for. A call whose owner key is missing or empty is refused 403 `forbidden`; an owner key past 200 characters is
   refused 400 `bad-request`. The routes that read no account, `GET /account-kinds` and `GET /avatars/{address}`,
   take the header and act for no owner. The system mail's routes take neither header and a credential of their own (「System mail」).
@@ -483,6 +484,13 @@ comma-separated list) and with `accountName`, and asks the same events as a page
 of the last day, at most 10,000; a resume from before them is answered 410 `gone`, and the reader reads the
 collections again. An idle stream carries a comment line every fifteen seconds. The stream ends when the service
 stops, and the reader resumes with `Last-Event-ID` once it stands again.
+
+The stream is the one route the screen uses that takes a call with no `Owner-Key`, and it stands outside the console
+face. A call with no key is the console's own read for its notices, on the service's token or the console's credential
+alone; the service asks the account service whether `system:root` holds `viewer` on the object `mail/stream:events`
+and sends every event, narrowed by nothing but `kinds` and `accountName`, only where it does; otherwise the call is
+refused 403 `forbidden`. A role header on the call is read by nothing. The service writes `system:root` the `owner` of
+that object when it starts (`docs/mail.md`, 「Who reaches what」).
 
 | Kind | Data | When |
 |---|---|---|

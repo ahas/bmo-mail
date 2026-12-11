@@ -73,17 +73,18 @@ pub struct Events {
 
 /// What a reader narrows the stream to: the events of the accounts its owner key reaches, and of those the kinds
 /// and the account it asks. Whether it reaches an account is asked of the account service the first time one of
-/// the account's events is met, and kept for the rest of the reading.
+/// the account's events is met, and kept for the rest of the reading. A reader naming no key is the platform's
+/// own, whose relation to the stream was checked as it opened, and reaches every account's events.
 struct Narrowing {
   relations: Relations,
-  key: String,
+  key: Option<String>,
   kinds: Option<Vec<String>>,
   account: Option<String>,
   reached: Mutex<HashMap<i64, bool>>,
 }
 
 impl Narrowing {
-  fn of(relations: Relations, key: String, query: &EventQuery) -> Self {
+  fn of(relations: Relations, key: Option<String>, query: &EventQuery) -> Self {
     Self {
       relations,
       key,
@@ -102,6 +103,9 @@ impl Narrowing {
 
   /// Asks, in one batch, whether the reader reaches each account of these ids not asked about yet.
   async fn learn(&self, ids: impl IntoIterator<Item = i64>) -> Result<(), MailFault> {
+    let Some(key) = &self.key else {
+      return Ok(());
+    };
     let unknown: Vec<i64> = {
       let reached =
         self.reached.lock().map_err(|_| MailFault::server("the event reader's memory broke"))?;
@@ -117,7 +121,7 @@ impl Narrowing {
     }
 
     let objects: Vec<String> = unknown.iter().map(|id| account_object(*id)).collect();
-    let holds = self.relations.holds(&self.key, &objects).await?;
+    let holds = self.relations.holds(key, &objects).await?;
 
     if let Ok(mut reached) = self.reached.lock() {
       reached.extend(unknown.into_iter().zip(holds.into_iter().map(Hold::reaches)));
@@ -131,9 +135,10 @@ impl Narrowing {
   fn admits(&self, kind: &str, id: Option<i64>, account: Option<&str>) -> bool {
     let kind_admitted = self.kinds.as_ref().is_none_or(|kinds| kinds.iter().any(|one| one == kind));
     let account_admitted = self.account.as_deref().is_none_or(|wanted| account == Some(wanted));
-    let reached = id.is_some_and(|id| {
-      self.reached.lock().ok().and_then(|reached| reached.get(&id).copied()).unwrap_or(false)
-    });
+    let reached = self.key.is_none()
+      || id.is_some_and(|id| {
+        self.reached.lock().ok().and_then(|reached| reached.get(&id).copied()).unwrap_or(false)
+      });
 
     kind_admitted && account_admitted && reached
   }
@@ -296,6 +301,12 @@ fn sent(event: &Event) -> Result<Sent, Infallible> {
   Ok(Sent::default().event(event.kind.clone()).id(event.id.to_string()).data(data))
 }
 
+fn unviewed() -> Refused {
+  Refused::forbidden("the request names no owner key, and the platform does not view the event stream")
+    .who_may("a call naming the owner it acts for in Owner-Key, or the platform where it holds viewer on mail/stream:events")
+    .next("Call through the console, which sets Owner-Key, or name the owner key in Owner-Key.")
+}
+
 fn gone() -> Refused {
   Refused::new(StatusCode::GONE, GONE, "the events after that number are no longer kept")
 }
@@ -313,14 +324,20 @@ impl Route for EventStream {
     status: 200,
     answer: Answer::Events(schema::<Page<Event>>),
     codes: &["gone"],
-    guard: Guard::Screen,
+    guard: Guard::Stream,
   };
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let query: EventQuery = call.query()?;
     let headers = call.request.headers();
     let standing = Arc::clone(call.standing());
-    let narrowing = Arc::new(Narrowing::of(standing.relations.clone(), call.owner()?, &query));
+    let key = call.owner_if_named()?;
+
+    if key.is_none() && !standing.relations.platform_views_events().await? {
+      return Err(unviewed());
+    }
+
+    let narrowing = Arc::new(Narrowing::of(standing.relations.clone(), key, &query));
     let events = &standing.events;
     let paged = headers
       .get(header::ACCEPT)

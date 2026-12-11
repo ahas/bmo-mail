@@ -94,6 +94,10 @@ pub enum Guard {
   /// The service's token or the console's credential, and an `Owner-Key`, on a route the screen does not use: a
   /// removal of an owner or a unit (`docs/api.md`, 「Removing an owner」), which asks the key's relation itself.
   Console,
+  /// The service's token or the console's credential, with an `Owner-Key` or without one, outside the console
+  /// face: the event stream, which a keyed call reads narrowed to the person's reach and an unkeyed call reads whole
+  /// where the account service says `system:root` views it (`docs/api.md`, 「The event stream」).
+  Stream,
 }
 
 /// One route the service answers, registered beside its answer with `bmo_mail::route!`.
@@ -375,17 +379,22 @@ impl Call {
   /// The owner key the request acts for: the `Owner-Key` header, 1 to 200 characters taken as they stand. A
   /// request without one is refused 403, and one past 200 characters 400.
   pub fn owner(&self) -> Result<String, Refused> {
+    self.owner_if_named()?.ok_or_else(no_owner_key)
+  }
+
+  /// The owner key the request acts for, or none where it names none; one past 200 characters is refused 400.
+  pub fn owner_if_named(&self) -> Result<Option<String>, Refused> {
     let key = header_of(&self.request, OWNER_KEY);
 
     if key.is_empty() {
-      return Err(no_owner_key());
+      return Ok(None);
     }
 
     if key.chars().count() > OWNER_KEY_LONGEST {
       return Err(Refused::bad_request("the owner key is longer than 200 characters"));
     }
 
-    Ok(key.to_owned())
+    Ok(Some(key.to_owned()))
   }
 
   /// The query read as the route's type; a query not of its shape is refused 400.
@@ -451,7 +460,8 @@ fn authorized(standing: &Standing, request: &Request, guard: Guard) -> bool {
   let accepted = |expected: &str| !expected.is_empty() && presented == expected;
 
   accepted(&settings.server.token)
-    || (matches!(guard, Guard::Screen | Guard::Console) && accepted(&settings.console.token))
+    || (matches!(guard, Guard::Screen | Guard::Console | Guard::Stream)
+      && accepted(&settings.console.token))
     || (guard == Guard::SystemMail
       && settings.system_mail.credential().is_some_and(|credential| accepted(&credential)))
 }

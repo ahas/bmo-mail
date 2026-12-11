@@ -2725,7 +2725,7 @@
           {
             "name": "Owner-Key",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
             "schema": {
               "type": "string",

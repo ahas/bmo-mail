@@ -184,6 +184,10 @@ machine」). Whose person a call answers for, and when it answers at all, is `do
 - **A forgotten account's relations outlive it for the event window,** a day, so whoever reached it still reads
   its `account.deleted`; an hourly pass then removes every relation written on it. An own server's go with it.
 - **The events of an account** reach whoever reaches the account, asked of the account service as they are read.
+- **The platform reads the whole stream by a relation.** The event stream is the object `mail/stream:events`; at
+  start, and until it succeeds, the service writes `system:root` its `owner`, which includes `viewer`. A read of
+  the stream naming no owner key is the console's own, and every event reaches it only while the account service
+  answers that `system:root` is a viewer of that object; deleting the tuple ends it.
 - **The hosted tool reads a path of this machine** only for a person holding `editor` on `mail/machine:files`
   (`docs/api.md`, 「The hosted tool」).
 

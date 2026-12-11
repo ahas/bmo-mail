@@ -32,6 +32,11 @@ impl Held {
     self.tuples.insert((subject.to_owned(), relation.to_owned(), object.to_owned()));
   }
 
+  /// Takes a written relation away, as a deployment deleting the tuple would.
+  pub fn revoke(&mut self, subject: &str, relation: &str, object: &str) {
+    self.tuples.remove(&(subject.to_owned(), relation.to_owned(), object.to_owned()));
+  }
+
   /// Places a person, `user:<id>`, in a unit, `unit:<id>`.
   pub fn place(&mut self, user: &str, unit: &str) {
     self.units.entry(user.to_owned()).or_default().push(unit.to_owned());

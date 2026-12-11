@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bmo_console_face::read_manifest;
+use bmo_mail::events::About;
 use bmo_mail::http::{Standing, router};
 use bmo_mail::settings::Settings;
 use bmo_mail::store::Store;
@@ -171,6 +172,109 @@ async fn the_console_credential_reaches_the_screen_routes_alone() {
   assert_eq!(call(&address, "/health", &[("authorization", &console)]).await.0, 401);
   assert_eq!(call(&address, "/health", &[("authorization", &service_token)]).await.0, 200);
   assert_eq!(call(&address, "/console-manifest", &[("authorization", &service_token)]).await.0, 401);
+}
+
+/// The events a service holds, read as a page with these headers: the status and the kinds that came.
+async fn paged(address: &str, headers: &[(&str, &str)]) -> (u16, Vec<String>) {
+  let mut all = vec![("accept", "application/json")];
+
+  all.extend_from_slice(headers);
+
+  let (status, body) = call(address, "/events", &all).await;
+  let page: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+  let kinds = page["items"]
+    .as_array()
+    .into_iter()
+    .flatten()
+    .filter_map(|event| event["kind"].as_str().map(str::to_owned))
+    .collect();
+
+  (status, kinds)
+}
+
+#[tokio::test]
+async fn the_console_reads_the_whole_stream_only_by_the_platforms_relation() {
+  let folder = scratch("stream");
+
+  built(&folder, Some(&vendored_layer()));
+
+  let (held, account_service) = stand_in().await;
+  let mut environment = HashMap::from([
+    ("BMO_MAIL_SERVER__TOKEN".to_owned(), TOKEN.to_owned()),
+    ("BMO_MAIL_CONSOLE__TOKEN".to_owned(), CONSOLE.to_owned()),
+  ]);
+
+  environment.extend(account_service.into_iter().map(|(key, value)| (key.to_owned(), value)));
+
+  let settings = Settings::read(&folder, Some(environment)).expect("the settings read");
+  let store = Store::open(&settings.store.path).await.expect("the store opens");
+  let wording = Wording::load(&settings).expect("the words load");
+  let standing = Arc::new(Standing::new(settings, store, wording, None));
+  let app = router(Arc::clone(&standing)).expect("the routes stand");
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("the service listens");
+  let address = format!("http://{}", listener.local_addr().expect("the address is known"));
+
+  tokio::spawn(async move { axum::serve(listener, app).await });
+
+  standing
+    .events
+    .publish(
+      "folder.changed",
+      About {
+        id: 1,
+        owner: "7",
+        name: "first",
+      },
+      &json!({}),
+    )
+    .await;
+
+  let console = format!("Bearer {CONSOLE}");
+  let service_token = format!("Bearer {TOKEN}");
+  let read = |bearer: String, more: Vec<(&'static str, &'static str)>| {
+    let address = address.clone();
+
+    async move {
+      let mut headers = vec![("authorization", bearer.as_str())];
+
+      headers.extend(more);
+
+      paged(&address, &headers).await
+    }
+  };
+
+  // Before the relation is written, no unkeyed read passes, whatever role it claims.
+  assert_eq!(read(console.clone(), vec![]).await.0, 403);
+  assert_eq!(read(console.clone(), vec![("owner-role", "administrator")]).await.0, 403);
+
+  standing.relations.settle(standing.store.pool()).await.expect("the relations settle");
+
+  assert_eq!(
+    held.lock().unwrap().holders("owner", "mail/stream:events"),
+    vec!["system:root".to_owned()]
+  );
+
+  for bearer in [&console, &service_token] {
+    assert_eq!(read(bearer.clone(), vec![]).await, (200, vec!["folder.changed".to_owned()]));
+  }
+
+  // A key still reads what its person reaches and nothing else, the platform's relation notwithstanding.
+  assert_eq!(read(console.clone(), vec![("owner-key", OWNER)]).await, (200, vec![]));
+
+  // The relation is the whole of the standing: deleting it ends the read, and a role claim brings none back.
+  held.lock().unwrap().revoke("system:root", "owner", "mail/stream:events");
+
+  assert_eq!(read(console.clone(), vec![("owner-role", "administrator")]).await.0, 403);
+  assert_eq!(
+    call(
+      &address,
+      "/events",
+      &[("authorization", "Bearer wrong"), ("accept", "application/json")]
+    )
+    .await
+    .0,
+    401
+  );
 }
 
 #[tokio::test]

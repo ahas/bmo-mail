@@ -113,13 +113,13 @@ fn operation_of(operation: Operation, generator: &mut SchemaGenerator) -> Value 
     })
     .collect();
 
-  let owned = matches!(operation.guard, Guard::Screen | Guard::Console);
+  let owned = matches!(operation.guard, Guard::Screen | Guard::Console | Guard::Stream);
 
   if owned {
     parameters.push(json!({
       "name": "Owner-Key",
       "in": "header",
-      "required": true,
+      "required": operation.guard != Guard::Stream,
       "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
       "schema": { "type": "string", "minLength": 1, "maxLength": 200 },
     }));
