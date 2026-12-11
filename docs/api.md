@@ -113,9 +113,8 @@ alone (「Who checks what」).
   servers, `incoming`, the protocol of the incoming server it reads, and `outgoing`, of the outgoing server it
   sends through; null for a kind that names none) and `fields`, what a person writes to
   add an account of it, in the order a form shows them. A field is `name` (the key it stands under in an
-  account's `settings` or `secrets`), `kind` (`text`, `port`, or `secret`: kept encrypted and never answered),
-  `required` and `default` (the value a form starts from, or null). The address and the name are every
-  account's, and no kind declares them as fields.
+  account's `settings` or `secrets`), `kind` (`text`, `port`, or `secret`: kept encrypted and never answered) and
+  `required`. The address and the name are every account's, and no kind declares them as fields.
 - **The kinds** each adapter declares:
 
   | Kind | Signs in by | Moves | Servers | Fields |
@@ -127,7 +126,7 @@ alone (「Who checks what」).
 
   A kind is declared, listed and taken only where its adapter is built into the service. `imap-smtp` and
   `pop3-smtp` are; `gmail` and `graph` stand here as their contract, and until their adapters are built a
-  request naming either is refused 422 `unknown-kind`. For `imap-smtp` and `pop3-smtp` a login left empty is
+  request naming either is refused 422 `unknown-kind`. For `imap-smtp` and `pop3-smtp` the `login` field, where absent, is
   the address. Which protocol reaches an account's inbox is its kind, so an account added as one kind stays that
   kind; a change of its incoming server changes its server within it.
 - **An account** is `name` (1 to 64 characters with no slash or space, kept in lower case), `kind`, `address`,
@@ -266,7 +265,7 @@ none, only the service's token reaches them.
   and `PASSWORD` lines, the server signed in with them. An address the store does not give is refused 422
   `unknown-secret` naming the address: one of another space, one of a shape it does not allow, or one whose unit or
   file does not stand. Nothing outside that folder is ever read, and a file holding no `PASSWORD` is refused the
-  same way. A login left out of the file is `from`. A send with no secret goes through a server whose `auth` is
+  same way. `USERNAME`, where absent from the file, is `from`. A send with no secret goes through a server whose `auth` is
   `none` alone, any other refused 422 `unknown-secret`.
 - **`subject`** is one line; **`text`** is the plain body and **`html`** the HTML one, the message going as both
   where both are given. **`kind`** is a kebab-case word saying what the mail is — `test`, `email-verification`,
@@ -375,8 +374,8 @@ labels; one more is refused 422 `too-many-labels`.
 - **A draft is made by its start:** `replyTo` names the message it answers, with `replyAll` true to answer
   every recipient, and `forward` the message it carries; with neither it is a new message. It is saved in the
   drafts folder at once, the account's signature in it.
-- **A draft** is `id`, `accountName`, `kind` (`new`, `reply` or `forward`), `from` (the account's mailbox),
-  `to`, `cc` and `bcc` (lists of mailboxes), `subject`, `body` (the HTML it is written in), `attachments`,
+- **A draft** is `id`, `accountName`, `kind` (`new`, `reply` or `forward`), `from` (the account's mailbox where it
+  was started, null where a saved draft names no sender), `to`, `cc` and `bcc` (lists of mailboxes), `subject`, `body` (the HTML it is written in), `attachments`,
   `receiptRequested` (a read receipt is asked), `inReplyTo`, `references`, `originalId` (the message ID of the
   message it answers or carries, or null) and `changedAt`.
 - **A draft's attachment** is `partId` (its part in the saved draft), `name`, `mediaType` and `size`. A change
@@ -388,7 +387,7 @@ labels; one more is refused 422 `too-many-labels`.
 - **A send** is `id`, `accountName`, `draftId`, `state` (`waiting`, `sent`, `cancelled` or `failed`), `sendAt`
   and `failure` (the English sentence of why it failed, or null). `sendAt` null sends after the account's undo
   span, `undoSendMs`; a time already past sends at once; a time past the undo span from now is refused 422
-  `send-too-late`. A draft with no recipient is refused 422 `no-recipients`.
+  `send-too-late`. A draft with no recipient is refused 422 `no-recipients`, and one with no From header 422 `no-from`.
 - **A send waits in the service.** Taking it back while it waits keeps the draft; after it went, a taking
   back is refused 409 `conflict`. Once sent, the message goes over submission, its copy goes into the sent
   folder read where the account has one, the draft is deleted and the recipients become known addresses. A
@@ -460,6 +459,7 @@ apply, and these of its own:
 | 422 | `unknown-message` | a draft's start names a message the account does not hold |
 | 422 | `outside-trash` | a message to delete is not in spam or trash |
 | 422 | `no-recipients` | a draft to send has no recipient |
+| 422 | `no-from` | a draft to send, or to save under a new `Message-ID`, has no From header |
 | 422 | `send-too-late` | a send's `sendAt` is past the undo span from now |
 | 422 | `no-receipt-asked` | the message asks for no read receipt |
 | 422 | `draft-not-placed` | the server did not say where it put a saved draft, and its `Message-ID` finds it nowhere |
@@ -818,7 +818,8 @@ the settings folder.
 Each of `agency`, `receiver`, `account_service`, `node`, `page_tokens` and `system_mail` takes its token either as `token` itself or as
 `token_file`, the file holding it; `token` stands first where both are given. A token file's surrounding
 whitespace is dropped, and the file is read at each call, so a token changed where it is kept is taken up at
-once.
+once. A `system_mail.token_file` that does not read, or holds nothing, stops the start naming the file; read
+later and failing, it lets no system mail call in.
 
 ## The console plugin bundle
 

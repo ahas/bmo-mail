@@ -18,7 +18,7 @@ use crate::imap::{append_landing, store_flags, uid_search};
 use crate::mail::{Draft, DraftKind, FolderRole, MailAddress, MailRef};
 use crate::routes::requests::{Asked, MailFault};
 use crate::wire::Security;
-use crate::writing::compose::{Purpose, ResolvedAttachment, build_message, new_message_id};
+use crate::writing::compose::{Purpose, ResolvedAttachment, build_message, new_message_id, sender_of};
 use crate::writing::drafts::{PartSource, discard_draft, draft_named, resolve_attachments};
 
 /// The span the SMTP client takes for each step of a conversation, given as one it never reaches: a step
@@ -202,6 +202,8 @@ pub struct Outgoing {
   pub message_id: String,
   pub at: chrono::DateTime<chrono::Utc>,
   pub raw: Vec<u8>,
+  /// The address it goes out from.
+  pub sender: String,
 }
 
 impl Outgoing {
@@ -212,7 +214,7 @@ impl Outgoing {
 }
 
 /// Builds the message a draft sends, its attachments read from where they stand. A draft with no recipient,
-/// and a message past the size the submission server takes, are refused.
+/// a draft with no From header, and a message past the size the submission server takes, are refused.
 pub async fn outgoing(
   source: &dyn PartSource,
   staging: &Path,
@@ -226,10 +228,10 @@ pub async fn outgoing(
   }
 
   let attachments = resolve_attachments(source, staging, &draft.attachments).await?;
-  let message_id = new_message_id(&draft.from);
+  let sender = sender_of(draft)?.to_owned();
+  let message_id = new_message_id(&sender);
   let at = chrono::Utc::now();
-  let raw = build_message(draft, &attachments, Purpose::Send, Some(&message_id), at.timestamp())
-    .map_err(MailFault::server)?;
+  let raw = build_message(draft, &attachments, Purpose::Send, Some(&message_id), at.timestamp())?;
 
   if let Some(limit) = limit
     && raw.len() as u64 > limit
@@ -243,6 +245,7 @@ pub async fn outgoing(
     message_id,
     at,
     raw,
+    sender,
   })
 }
 
@@ -272,7 +275,7 @@ pub async fn send_draft(
   let at: MailRef = draft.saved.clone().ok_or_else(|| MailFault::server("the draft stands nowhere"))?;
   let going = outgoing(session, staging, limit, &draft).await?;
 
-  submit(smtp, &session.account, &draft.from, &going.envelope(), &going.raw).await?;
+  submit(smtp, &session.account, &going.sender, &going.envelope(), &going.raw).await?;
 
   let copy = build_message(
     &draft,
@@ -280,8 +283,7 @@ pub async fn send_draft(
     Purpose::SentCopy,
     Some(&going.message_id),
     going.at.timestamp(),
-  )
-  .map_err(MailFault::server)?;
+  )?;
   let sent = ensure_role_folder(session, FolderRole::Sent).await?;
   let internal_date = going.at.format("%d-%b-%Y %H:%M:%S +0000").to_string();
   let mut connection = session.connection().await?;

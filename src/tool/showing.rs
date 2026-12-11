@@ -101,10 +101,17 @@ pub(super) fn whole(message: &Message, zone: Tz) -> Vec<String> {
 /// One draft as a person reads it: its ids, its recipients, its subject and what stands attached to it. The body
 /// it is written in is left out, as every entry leaves a body out of what it answers.
 pub(super) fn drafted(draft: &Draft) -> Vec<String> {
-  let mut lines = vec![
-    format!("draft: {}  account: {}  kind: {}", draft.id, draft.account_name, kind_of(draft)),
-    format!("from: {}", mailbox(&draft.from)),
-  ];
+  let mut lines = vec![format!(
+    "draft: {}  account: {}  kind: {}",
+    draft.id,
+    draft.account_name,
+    kind_of(draft)
+  )];
+
+  lines.push(match &draft.from {
+    Some(from) => format!("from: {}", mailbox(from)),
+    None => "from: not named".to_owned(),
+  });
 
   for (head, boxes) in [("to", &draft.to), ("cc", &draft.cc), ("bcc", &draft.bcc)] {
     if !boxes.is_empty() {

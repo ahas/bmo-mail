@@ -463,7 +463,13 @@ fn authorized(standing: &Standing, request: &Request, guard: Guard) -> bool {
     || (matches!(guard, Guard::Screen | Guard::Console | Guard::Stream)
       && accepted(&settings.console.token))
     || (guard == Guard::SystemMail
-      && settings.system_mail.credential().is_some_and(|credential| accepted(&credential)))
+      && match settings.system_mail.credential() {
+        Ok(credential) => credential.is_some_and(|credential| accepted(&credential)),
+        Err(why) => {
+          eprintln!("mail: the system mail credential could not be read: {why}");
+          false
+        }
+      })
 }
 
 /// What a request to a path no route claims is answered.

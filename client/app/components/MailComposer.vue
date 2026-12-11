@@ -281,7 +281,7 @@ async function switchFrom(address: string): Promise<void> {
   const before = draft.value;
   const target = props.accounts.find((one) => one.address === address);
 
-  if (target === undefined || target.address === before.from.address) return;
+  if (target === undefined || target.address === before.from?.address) return;
 
   if (timer !== null) clearTimeout(timer);
 

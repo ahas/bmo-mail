@@ -160,12 +160,11 @@ pub fn servers_of(account: &Account) -> Result<(MailEndpoint, MailEndpoint, Mail
 }
 
 /// One field a kind declares.
-pub fn field(name: &str, kind: FieldKind, required: bool, default: Option<&str>) -> KindField {
+pub fn field(name: &str, kind: FieldKind, required: bool) -> KindField {
   KindField {
     name: name.to_owned(),
     kind,
     required,
-    default: default.map(str::to_owned),
   }
 }
 

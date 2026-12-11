@@ -360,7 +360,7 @@ impl Route for CreateSend {
     body: Some(schema::<NewSend>),
     status: 201,
     answer: Answer::Json(schema::<Send>),
-    codes: &["not-found", "no-recipients", "send-too-late"],
+    codes: &["not-found", "no-recipients", "no-from", "send-too-late"],
     guard: Guard::Screen,
   };
 

@@ -128,8 +128,6 @@ pub struct KindField {
   pub name: String,
   pub kind: FieldKind,
   pub required: bool,
-  /// The value a form starts from; null where it starts empty.
-  pub default: Option<String>,
 }
 
 /// A kind of account: the adapter that reaches its mailbox, as that adapter declares it.
@@ -733,7 +731,8 @@ pub struct Draft {
   pub id: String,
   pub account_name: String,
   pub kind: DraftKind,
-  pub from: Mailbox,
+  /// Who it is from; null where the saved draft names no sender, and it cannot be sent until it does.
+  pub from: Option<Mailbox>,
   pub to: Vec<Mailbox>,
   pub cc: Vec<Mailbox>,
   pub bcc: Vec<Mailbox>,

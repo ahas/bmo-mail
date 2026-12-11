@@ -178,7 +178,7 @@ pub fn declared(kind: &str) -> Result<&'static dyn Adapter, Asked> {
 }
 
 /// An account's fields checked against its kind's: each one declared and in its place, a port a port, every
-/// required one given; an empty one is none, and a field left out takes its default.
+/// required one given; an empty one is none.
 pub fn checked_fields(
   kind: &AccountKind,
   settings: &Fields,
@@ -213,8 +213,7 @@ pub fn checked_fields(
     let value = given
       .get(&field.name)
       .map(|value| value.trim().to_owned())
-      .filter(|value| !value.is_empty())
-      .or_else(|| field.default.clone());
+      .filter(|value| !value.is_empty());
     let Some(value) = value else {
       if field.required {
         return Err(Asked::bad_request(format!("the field {} is required", field.name)));

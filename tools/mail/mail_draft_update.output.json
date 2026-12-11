@@ -15,7 +15,15 @@
       "$ref": "#/$defs/DraftKind"
     },
     "from": {
-      "$ref": "#/$defs/Mailbox"
+      "description": "Who it is from; null where the saved draft names no sender, and it cannot be sent until it does.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Mailbox"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "to": {
       "type": "array",
@@ -79,7 +87,6 @@
     "id",
     "accountName",
     "kind",
-    "from",
     "to",
     "cc",
     "bcc",

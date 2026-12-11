@@ -158,18 +158,29 @@ pub struct SystemMail {
 
 impl SystemMail {
   /// The credential as it stands now: the one given, else the file's, its surrounding whitespace dropped; none
-  /// where neither is named or the file does not read.
-  pub fn credential(&self) -> Option<String> {
+  /// where neither is named, and a refusal naming the file where it does not read or holds nothing.
+  pub fn credential(&self) -> Result<Option<String>, SettingsError> {
     let given = self.token.trim();
 
     if !given.is_empty() {
-      return Some(given.to_owned());
+      return Ok(Some(given.to_owned()));
     }
 
-    let read = std::fs::read_to_string(self.token_file.as_ref()?).ok()?;
+    let Some(file) = &self.token_file else {
+      return Ok(None);
+    };
+    let unread = |why: String| SettingsError::SystemMailToken {
+      file: file.clone(),
+      why,
+    };
+    let read = std::fs::read_to_string(file).map_err(|why| unread(why.to_string()))?;
     let read = read.trim();
 
-    (!read.is_empty()).then(|| read.to_owned())
+    if read.is_empty() {
+      return Err(unread("it is empty".to_owned()));
+    }
+
+    Ok(Some(read.to_owned()))
   }
 }
 
@@ -198,7 +209,12 @@ impl Settings {
   /// The settings read from `dir`, then from `environment` where it is given and from the process's own
   /// environment where it is not, with every relative path read from `dir`.
   pub fn read(dir: &Path, environment: Option<HashMap<String, String>>) -> Result<Self, SettingsError> {
-    Self::layered(dir, &[dir.join(SETTINGS_FILE), dir.join(LOCAL_SETTINGS_FILE)], environment)
+    let settings =
+      Self::layered(dir, &[dir.join(SETTINGS_FILE), dir.join(LOCAL_SETTINGS_FILE)], environment)?;
+
+    settings.system_mail.credential()?;
+
+    Ok(settings)
   }
 
   /// The settings the hosted tool reads (`docs/api.md`, 「The hosted tool」): the defaults, then the data root's
@@ -285,4 +301,6 @@ pub enum SettingsError {
     "no settings folder: {SETTINGS_FOLDER} is not set and the binary's own folder could not be found"
   )]
   Folder,
+  #[error("the file system_mail.token_file names, {}, does not read: {why}", .file.display())]
+  SystemMailToken { file: PathBuf, why: String },
 }

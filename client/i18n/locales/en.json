@@ -155,6 +155,7 @@
       "move_failed": "Couldn't move.",
       "no_role_folder": "This account doesn't have that folder.",
       "no-authorization": "This account type signs in with a password.",
+      "no-from": "This message has no sender. Choose one to send from.",
       "no-receipt-asked": "This message didn't request a read receipt.",
       "no-recipients": "Add at least one recipient.",
       "no-route": "The mail service doesn't handle this request.",

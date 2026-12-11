@@ -3680,13 +3680,6 @@
           },
           "required": {
             "type": "boolean"
-          },
-          "default": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The value a form starts from; null where it starts empty."
           }
         },
         "required": [

@@ -19,6 +19,7 @@ use regex::Regex;
 use scraper::{Html, Node};
 
 use crate::mail::{AttachmentRef, Draft, DraftKind, MailAddress, MailMessage, MailSettings};
+use crate::routes::requests::{Asked, MailFault};
 use crate::wording::{Wording, fill};
 
 /// An attachment's bytes, ready to be written into a message.
@@ -132,7 +133,7 @@ fn original_body(original: &MailMessage) -> String {
 /// from its start.
 pub fn new_draft(from: &str, settings: &MailSettings) -> Draft {
   Draft {
-    from: from.to_owned(),
+    from: Some(from.to_owned()),
     to: Vec::new(),
     cc: Vec::new(),
     bcc: Vec::new(),
@@ -487,6 +488,14 @@ pub fn new_message_id(address: &str) -> String {
   format!("{hex}@{domain}")
 }
 
+/// The address a draft goes out from, or a refusal naming its missing From header.
+pub fn sender_of(draft: &Draft) -> Result<&str, Asked> {
+  draft
+    .from
+    .as_deref()
+    .ok_or_else(|| Asked::rule("no-from", "the draft has no From header, so it has no sender"))
+}
+
 /// The whole message, as the bytes a server takes. `date` is Unix seconds; where `message_id` is none, a new
 /// one is made at the sender's domain.
 pub fn build_message(
@@ -495,8 +504,11 @@ pub fn build_message(
   purpose: Purpose,
   message_id: Option<&str>,
   date: i64,
-) -> std::io::Result<Vec<u8>> {
-  let message_id = message_id.map_or_else(|| new_message_id(&draft.from), bare);
+) -> Result<Vec<u8>, MailFault> {
+  let message_id = match message_id {
+    Some(id) => bare(id),
+    None => new_message_id(sender_of(draft)?),
+  };
   let id_seed: String = message_id
     .chars()
     .filter(|c| !matches!(c, '<' | '>' | '@') && !c.is_whitespace())
@@ -534,10 +546,11 @@ pub fn build_message(
 
     MimePart::new("multipart/mixed", mixed)
   };
-  let mut message = MessageBuilder::new()
-    .from(Address::from(draft.from.clone()))
-    .subject(draft.subject.clone())
-    .date(date);
+  let mut message = MessageBuilder::new().subject(draft.subject.clone()).date(date);
+
+  if let Some(from) = &draft.from {
+    message = message.from(Address::from(from.clone()));
+  }
 
   if !draft.to.is_empty() {
     message = message.to(addresses_of(&draft.to));
@@ -563,7 +576,7 @@ pub fn build_message(
   }
 
   if draft.receipt {
-    message = message.header("Disposition-Notification-To", Address::from(draft.from.clone()));
+    message = message.header("Disposition-Notification-To", Address::from(sender_of(draft)?.to_owned()));
   }
 
   if purpose == Purpose::Draft {
@@ -580,5 +593,5 @@ pub fn build_message(
     }
   }
 
-  message.body(body).write_to_vec()
+  message.body(body).write_to_vec().map_err(MailFault::server)
 }

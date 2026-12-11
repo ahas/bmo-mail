@@ -187,11 +187,11 @@ watch(
   { immediate: true },
 );
 
-// The fields start at their defaults, and start over when the kind's fields change.
+// The fields start empty, and start over when the kind's fields change.
 watch(
   fields,
   (declared) => {
-    values.value = Object.fromEntries(declared.map((field) => [field.name, values.value[field.name] ?? field.default ?? ""]));
+    values.value = Object.fromEntries(declared.map((field) => [field.name, values.value[field.name] ?? ""]));
   },
   { immediate: true },
 );
@@ -275,7 +275,7 @@ function add(): Promise<void> {
 
       address.value = "";
       name.value = "";
-      values.value = Object.fromEntries(adding.fields.map((field) => [field.name, field.default ?? ""]));
+      values.value = Object.fromEntries(adding.fields.map((field) => [field.name, ""]));
       await openedWith.take();
       emit("added", added.name);
     },

@@ -86,8 +86,10 @@ machine」). Whose person a call answers for, and when it answers at all, is `do
     login; `MOVE` falls back to copy, flag and expunge, and threading and sorting are done by the
     service, never by `THREAD` or `SORT`.
   - Special-use folders: Dovecot marks `Drafts`, `Junk`, `Sent`, `Sent Messages` and `Trash`. The
-    service finds each role by its special-use mark and falls back to those names. A role whose
-    folder does not exist yet is created by the service the first time it is needed.
+    service finds each role by its special-use mark; a folder's role, where it has no mark, is the one its
+    usual name gives: `Sent`, `Sent Messages` or `Sent Items` for sent, `Drafts`, `Junk` or `Spam`, and
+    `Trash`, `Deleted Messages` or `Deleted Items`, the first of each being the name a role's missing folder
+    is created under, the first time it is needed.
   - Submission with STARTTLS and authentication as the account's own login. The size the server
     advertises with `SIZE` is the ceiling of one message after encoding.
   - IMAP keywords, which carry labels. The server takes any keyword (`PERMANENTFLAGS` ends in
@@ -126,7 +128,8 @@ machine」). Whose person a call answers for, and when it answers at all, is `do
 - **An account reached through mail servers names two of them:** one incoming server, of the protocol its kind
   reads, and one outgoing server. Its own are the address, the login and the password; where it connects, how
   and over what security is the servers' (「Mail servers」). An account is added only on servers its owner
-  reaches, and its kind is named when it is added, never inferred from the incoming server.
+  reaches, and its kind is named by the request that adds it; the service never guesses it from the incoming
+  server.
   - `gmail` (the Gmail API) and `graph` (Microsoft Graph): a provider signed in through its own
     authorization page, the service keeping the tokens it hands back. Their contract stands in
     `docs/api.md`, 「Accounts」; until an adapter of the kind is built into the service, the service
@@ -151,9 +154,9 @@ machine」). Whose person a call answers for, and when it answers at all, is `do
   not ready. A key file named but missing or unreadable, a key that does not open the accounts kept, or
   a store holding accounts while no key file is named, stops the service at start rather than leave
   accounts it cannot open.
-- **Choosing how a mailbox is reached is choosing the kind.** An account names one kind, chosen when it is
-  added — by the incoming server chosen, for a kind reached through mail servers — and the kinds are offered in
-  their names' order, `imap-smtp` first. An account changes its servers, its login and its password within its
+- **Choosing how a mailbox is reached is choosing the kind.** An account names one kind, which the request
+  adding it carries; the console sends the one kind that reads the protocol of the incoming server chosen, for a
+  kind reached through mail servers, and the kinds are offered in their names' order, `imap-smtp` first. An account changes its servers, its login and its password within its
   kind: another incoming server of the same protocol is a change, one of another protocol is refused, and
   reaching the same mailbox by another protocol is removing the account and adding it again as the other kind.
 - **Removing an account** forgets it and everything the store holds for it — its labels, rules,
@@ -362,7 +365,8 @@ platform's own mail」); this service only hands it to the server.
 - **A dropped watch connection** is opened again after a wait that starts at the settings'
   `watcher.retry_ms`, five seconds by default, and doubles to a minute, and the journal says each time
   it dropped and each time it stands again. The connection opened again takes whatever arrived above the high-water mark while nobody watched, as on start. A
-  server that will not hold `IDLE` is asked for the inbox's state every thirty seconds instead.
+  server that will not hold `IDLE` is asked for the inbox's state every thirty seconds instead: the watcher's
+  wait, where the server holds no `IDLE`, is thirty seconds.
 - **When the inbox grows,** the watcher takes every message above its high-water mark, oldest first,
   and for each one:
   1. Runs the filter rules and the always-spam senders over it.
@@ -624,6 +628,8 @@ submission server, with its drafts kept in the store.
   its own, wide enough to hold the longest of them on one line, and the field takes the rest of the
   row; an address too long for its row is cut inside its own chip rather than carrying the row past
   its edge. From and every select of the settings are bmo-ui's one select.
+- **A person's name, where absent, is their address** wherever the screen shows one, and a field or a
+  completion shows a person with a name as `Name <address>`.
 - **An address field** holds its addresses as chips, each taken out by its own button, and after them
   bmo-ui's one select, which finds the known addresses for the words typed and takes an address it
   does not hold as typed. Typing on the field opens it with what was typed. A comma or a semicolon,
@@ -677,7 +683,8 @@ submission server, with its drafts kept in the store.
 - **Drafts are saved as the writing goes** — a few seconds after typing stops, and when the
   composer closes. A save writes the new draft first and deletes the one it replaces afterwards, so
   a failed save never loses the older copy. A reopened draft is parsed back into the composer
-  with its attachments.
+  with its attachments, a part's filename, where absent, being `attachment`. A saved draft whose message names no From keeps none: it is refused where a message
+  ID or a send needs the sender, and the composer offers the accounts to start it from.
 - **Sending** saves the draft, then the send waits in the service for the account's undo span, ten
   seconds until the settings say otherwise, while a notice on the island offers undo send for exactly
   that long. Taking it back reopens the draft. After the wait the service sends it over submission,
@@ -924,7 +931,7 @@ flowchart TD
   node; the node service judges again, on every run, that the account is among the node's owners.
 - **Whom the machine and the page token are asked for.** The account itself: the run on its node and its page
   token name the account the caller acts for, the owner's own account for the deployment's own callers.
-- **Two roads, tried in order.** A road that does not stand hands the read to the next, and the answer names
+- **Two roads, tried in order.** The road, where Outlook does not stand, is Graph: a road that does not stand hands the read to the next, and the answer names
   the road it came from. Where neither stands, the call is refused with each road's reason.
   1. **Outlook on the machine.** A command runs on the node through the node service's runs route, made as
      the caller `bmo-mail` for the account, so the node service judges again that the node lets `bmo-mail`

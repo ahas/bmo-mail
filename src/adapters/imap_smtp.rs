@@ -59,10 +59,7 @@ impl Adapter for ImapSmtp {
         incoming: Protocol::Imap,
         outgoing: Protocol::Smtp,
       }),
-      fields: vec![
-        field(LOGIN, FieldKind::Text, false, None),
-        field(PASSWORD, FieldKind::Secret, true, None),
-      ],
+      fields: vec![field(LOGIN, FieldKind::Text, false), field(PASSWORD, FieldKind::Secret, true)],
     }
   }
 

@@ -9,7 +9,7 @@
     <div class="flex min-h-10 items-center gap-2 border-b border-default px-3">
       <span :class="MAIL_FIELD_LABEL">{{ $t("mail.label.sender") }}</span>
       <ChoiceSelect
-        :model-value="draft.from.address"
+        :model-value="draft.from?.address"
         :items="props.accounts.map((one) => ({ label: one.address, value: one.address }))"
         value-key="value"
         variant="none"

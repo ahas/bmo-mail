@@ -15,6 +15,7 @@ use crate::http::Standing;
 use crate::routes::requests::{Asked, MailFault};
 use crate::wire::{Send, SendState};
 use crate::writing::addresses::record_addresses;
+use crate::writing::compose::sender_of;
 
 /// The kind of the event a send's change makes.
 pub const SEND_CHANGED: &str = "send.changed";
@@ -110,7 +111,7 @@ fn failure(fault: MailFault) -> String {
 }
 
 /// A send of the draft a `Message-ID` names: it waits until `send_at`, and then goes. A draft that is not there,
-/// or has no recipient, is refused before anything waits.
+/// or has no recipient or no From header, is refused before anything waits.
 pub async fn queue_send(
   standing: Arc<Standing>,
   mailbox: Arc<dyn Mailbox>,
@@ -123,6 +124,8 @@ pub async fn queue_send(
   if draft.to.len() + draft.cc.len() + draft.bcc.len() == 0 {
     return Err(Asked::rule("no-recipients", "a message to send has no recipient").into());
   }
+
+  sender_of(&draft)?;
 
   let id = random_hex(9);
   let send = Send {

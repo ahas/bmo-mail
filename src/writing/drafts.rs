@@ -21,7 +21,7 @@ use crate::routes::requests::{Asked, MailFault};
 use crate::wire;
 use crate::writing::compose::{
   DRAFT_KIND_HEADER, DRAFT_ORIGINAL_HEADER, Purpose, ResolvedAttachment, build_message, data_images,
-  escape_html, new_message_id,
+  escape_html, new_message_id, sender_of,
 };
 use crate::writing::staging::read_staged;
 
@@ -119,11 +119,13 @@ pub async fn save_draft(
   staging: &Path,
   draft: &Draft,
 ) -> Result<MailRef, MailFault> {
-  let message_id = draft.message_id.clone().unwrap_or_else(|| format!("<{}>", new_message_id(&draft.from)));
+  let message_id = match &draft.message_id {
+    Some(id) => id.clone(),
+    None => format!("<{}>", new_message_id(sender_of(draft)?)),
+  };
   let attachments = resolve_attachments(session, staging, &draft.attachments).await?;
   let raw =
-    build_message(draft, &attachments, Purpose::Draft, Some(&message_id), chrono::Utc::now().timestamp())
-      .map_err(MailFault::server)?;
+    build_message(draft, &attachments, Purpose::Draft, Some(&message_id), chrono::Utc::now().timestamp())?;
   let folder = ensure_role_folder(session, FolderRole::Drafts).await?;
   let mut connection = session.connection().await?;
   let appended = append_landing(connection.session(), &folder, "\\Draft \\Seen", None, &raw).await;
@@ -204,12 +206,12 @@ pub async fn open_draft(session: &MailSession, at: &MailRef) -> Result<Option<Dr
     return Ok(None);
   };
 
-  Ok(draft_of(&source, &message, at, &session.account.address))
+  Ok(draft_of(&source, &message, at))
 }
 
 /// A saved draft read back from the whole message it is saved as and that message as the mailbox reads it, its
-/// attachments the parts of the saved copy at `at`; `account` is who it is from where it names nobody.
-pub fn draft_of(source: &[u8], message: &MailMessage, at: &MailRef, account: &str) -> Option<Draft> {
+/// attachments the parts of the saved copy at `at`; its `from` is none where the message names no sender.
+pub fn draft_of(source: &[u8], message: &MailMessage, at: &MailRef) -> Option<Draft> {
   let parser = MessageParser::new()
     .with_mime_headers()
     .with_address_headers()
@@ -255,8 +257,7 @@ pub fn draft_of(source: &[u8], message: &MailMessage, at: &MailRef, account: &st
       .from()
       .and_then(|from| from.first())
       .and_then(|one| one.address())
-      .map(str::to_lowercase)
-      .unwrap_or_else(|| account.to_owned()),
+      .map(str::to_lowercase),
     to: addresses(parsed.to()),
     cc: addresses(parsed.cc()),
     bcc: addresses(parsed.bcc()),
@@ -318,10 +319,10 @@ pub fn member(account: &str, draft: &Draft) -> wire::Draft {
     id: draft.message_id.as_deref().map(bare_id).unwrap_or_default(),
     account_name: account.to_owned(),
     kind: draft.kind,
-    from: wire::Mailbox {
+    from: draft.from.as_ref().map(|address| wire::Mailbox {
       name: None,
-      address: draft.from.clone(),
-    },
+      address: address.clone(),
+    }),
     to: people(&draft.to),
     cc: people(&draft.cc),
     bcc: people(&draft.bcc),

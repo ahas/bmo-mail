@@ -193,8 +193,8 @@ pub enum DraftKind {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Draft {
-  /// The account the message goes out from, by its address.
-  pub from: String,
+  /// The account the message goes out from, by its address; none where a saved draft names no sender.
+  pub from: Option<String>,
   pub to: Vec<MailAddress>,
   pub cc: Vec<MailAddress>,
   pub bcc: Vec<MailAddress>,

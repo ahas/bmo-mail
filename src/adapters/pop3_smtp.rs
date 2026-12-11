@@ -36,7 +36,7 @@ use crate::routes::requests::{Asked, MailFault};
 use crate::rules::{RulesRun, message_facts, plan_rules, rule_context};
 use crate::wire::{AccountKind, FieldKind, KindServers, MessageQuery, Protocol, SignIn};
 use crate::wording::Wording;
-use crate::writing::compose::{Purpose, build_message, new_message_id};
+use crate::writing::compose::{Purpose, build_message, new_message_id, sender_of};
 use crate::writing::drafts::{PartSource, draft_of, resolve_attachments};
 use crate::writing::receipts::build_receipt;
 use crate::writing::submission::{self, SendingLimit, original_mark, outgoing, submit};
@@ -62,10 +62,7 @@ impl Adapter for Pop3Smtp {
         incoming: Protocol::Pop3,
         outgoing: Protocol::Smtp,
       }),
-      fields: vec![
-        field(LOGIN, FieldKind::Text, false, None),
-        field(PASSWORD, FieldKind::Secret, true, None),
-      ],
+      fields: vec![field(LOGIN, FieldKind::Text, false), field(PASSWORD, FieldKind::Secret, true)],
     }
   }
 
@@ -502,19 +499,19 @@ impl Pop3SmtpMailbox {
       uid: found.id,
     };
 
-    draft_of(&found.message, &draft_message(&found, false), &at, &self.maildrop.login.address)
-      .ok_or_else(unknown)
+    draft_of(&found.message, &draft_message(&found, false), &at).ok_or_else(unknown)
   }
 
   /// Saves a draft under the `Message-ID` it keeps, its attachments read from where they stand before the kept
   /// message is replaced, and opens it again as it now stands.
   async fn save(&self, draft: &Draft) -> Result<Draft, MailFault> {
-    let message_id =
-      draft.message_id.clone().unwrap_or_else(|| format!("<{}>", new_message_id(&draft.from)));
+    let message_id = match &draft.message_id {
+      Some(id) => id.clone(),
+      None => format!("<{}>", new_message_id(sender_of(draft)?)),
+    };
     let attachments = resolve_attachments(self, &self.staging, &draft.attachments).await?;
     let now = chrono::Utc::now();
-    let raw = build_message(draft, &attachments, Purpose::Draft, Some(&message_id), now.timestamp())
-      .map_err(MailFault::server)?;
+    let raw = build_message(draft, &attachments, Purpose::Draft, Some(&message_id), now.timestamp())?;
 
     keep_draft(self.pool(), self.key(), &bare_id(&message_id), &raw, now.timestamp_millis()).await?;
 
@@ -536,7 +533,7 @@ impl Pop3SmtpMailbox {
     let limit = self.limit.of(&self.smtp).await;
     let going = outgoing(self, &self.staging, limit, &draft).await?;
 
-    submit(&self.smtp, &self.maildrop.login, &draft.from, &going.envelope(), &going.raw).await?;
+    submit(&self.smtp, &self.maildrop.login, &going.sender, &going.envelope(), &going.raw).await?;
     forget_draft(self.pool(), self.key(), at.uid).await?;
 
     if let Some((original, flag)) = original_mark(&draft) {

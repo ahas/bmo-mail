@@ -144,8 +144,8 @@ const SETTINGS: MailSettings = { signature: "", undoSendMs: 0, readReceipts: fal
 const page = <T>(items: T[]) => ({ items, more: false });
 
 const PASSWORD_FIELDS: MailAccountKind["fields"] = [
-  { name: "login", kind: "text", required: false, default: null },
-  { name: "password", kind: "secret", required: true, default: null },
+  { name: "login", kind: "text", required: false },
+  { name: "password", kind: "secret", required: true },
 ];
 
 // The kinds the service declares, where it declares any: the account's own, moving mail or not as the test says,

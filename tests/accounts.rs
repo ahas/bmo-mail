@@ -469,6 +469,68 @@ async fn a_service_without_a_key_keeps_no_account() {
   assert_eq!(refused(one.create_account(&adding).await.unwrap_err()), (503, "not-ready".into()));
 }
 
+#[tokio::test]
+async fn an_account_without_its_kind_or_its_name_is_refused_naming_what_is_missing() {
+  let folder = scratch("unnamed");
+  let (_standing, address, _relations) = service(&folder, true).await;
+  let one = MailClient::new(&address, TOKEN).acting_for(OWNER);
+  let post = |body: serde_json::Value| {
+    let address = address.clone();
+
+    async move {
+      let answer = reqwest::Client::new()
+        .post(format!("{address}/accounts"))
+        .bearer_auth(TOKEN)
+        .header("Owner-Key", OWNER)
+        .json(&body)
+        .send()
+        .await
+        .expect("the service answers");
+      let status = answer.status().as_u16();
+      let said: bmo_mail::wire::WireError = answer.json().await.expect("the refusal is the common shape");
+
+      (status, said)
+    }
+  };
+  let by_password = serde_json::json!({
+    "address": "tester@example.com",
+    "incomingServer": 1,
+    "outgoingServer": 2,
+    "secrets": { "password": "not-a-real-one" },
+  });
+  let with = |key: &str, value: &str| {
+    let mut body = by_password.clone();
+
+    body[key] = serde_json::json!(value);
+    body
+  };
+
+  let (status, said) = post(with("name", "tester")).await;
+
+  assert_eq!((status, said.code.as_str()), (400, "bad-request"));
+  assert!(said.error.contains("missing field `kind`"), "{}", said.error);
+
+  let (status, said) = post(with("kind", "imap-smtp")).await;
+
+  assert_eq!((status, said.code.as_str()), (400, "bad-request"));
+  assert!(said.error.contains("missing field `name`"), "{}", said.error);
+
+  let mut empty_kind = with("name", "tester");
+
+  empty_kind["kind"] = serde_json::json!("");
+  assert_eq!(post(empty_kind).await.1.code, "unknown-kind");
+
+  let mut blank_name = with("kind", "imap-smtp");
+
+  blank_name["name"] = serde_json::json!("  ");
+
+  let (status, said) = post(blank_name).await;
+
+  assert_eq!((status, said.code.as_str()), (400, "bad-request"));
+  assert!(said.error.contains("an account's name"), "{}", said.error);
+  assert!(one.accounts(&ListQuery::default()).await.unwrap().items.is_empty());
+}
+
 /// The accounts the store files under an owner key.
 async fn filed_under(standing: &Standing, owner: &str) -> Vec<Account> {
   standing

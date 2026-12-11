@@ -695,8 +695,6 @@ export interface components {
             name: string;
             kind: components["schemas"]["FieldKind"];
             required: boolean;
-            /** @description The value a form starts from; null where it starts empty. */
-            default?: string | null;
         };
         /** @description What a field of a kind holds. */
         FieldKind: "text" | "port" | "secret";
