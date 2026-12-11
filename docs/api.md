@@ -486,10 +486,13 @@ collections again. An idle stream carries a comment line every fifteen seconds. 
 stops, and the reader resumes with `Last-Event-ID` once it stands again.
 
 The stream is the one route the screen uses that takes a call with no `Owner-Key`, and it stands outside the console
-face. A call with no key is the console's own read for its notices, on the service's token or the console's credential
-alone; the service asks the account service whether `system:root` holds `viewer` on the object `mail/stream:events`
-and sends every event, narrowed by nothing but `kinds` and `accountName`, only where it does; otherwise the call is
-refused 403 `forbidden`. A role header on the call is read by nothing. The service writes `system:root` the `owner` of
+face. A call with no key, made with the console's credential or the service's token, is the console's own read for its
+notices; the service asks the account service whether `system:root` holds `viewer` on the object
+`mail/stream:events` and, where it does, sends every event, narrowed by nothing but `kinds` and `accountName`: a
+service-token read with no key is given every event the same way once the relation stands. Where the account service
+says it does not, does not answer or is not named in the settings, the call is refused 403 `forbidden`; so is a read
+naming an owner key while the account service does not answer or is not named, since no relation of the person is
+known then. A role header on the call is read by nothing. The service writes `system:root` the `owner` of
 that object when it starts (`docs/mail.md`, 「Who reaches what」).
 
 | Kind | Data | When |

@@ -328,6 +328,14 @@ fn unreached() -> Refused {
     .next("Ask the account's owner to give the person member on it.")
 }
 
+/// A relation check of the stream that came to no answer: the account service is not named or did not answer, and
+/// what no relation allows is refused 403 like any other read it does not allow.
+fn unchecked(_fault: MailFault) -> Refused {
+  Refused::forbidden("the account service gave no answer to a relation of the event stream, so none is read")
+    .who_may("a person holding owner or member on a mail account, or the platform where it holds viewer on mail/stream:events")
+    .next("Read again once the account service answers.")
+}
+
 fn gone() -> Refused {
   Refused::new(StatusCode::GONE, GONE, "the events after that number are no longer kept")
 }
@@ -354,7 +362,7 @@ impl Route for EventStream {
     let standing = Arc::clone(call.standing());
     let key = call.owner_if_named()?;
 
-    if key.is_none() && !standing.relations.platform_views_events().await? {
+    if key.is_none() && !standing.relations.platform_views_events().await.map_err(unchecked)? {
       return Err(unviewed());
     }
 
@@ -365,7 +373,7 @@ impl Route for EventStream {
       let mut ids: Vec<i64> = standing.accounts.all().await?.iter().map(|account| account.id).collect();
 
       ids.extend(events.account_ids().await?);
-      narrowing.learn(ids).await?;
+      narrowing.learn(ids).await.map_err(unchecked)?;
 
       if !narrowing.reaches_any() {
         return Err(unreached());

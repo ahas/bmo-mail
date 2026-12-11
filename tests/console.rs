@@ -15,7 +15,7 @@ use bmo_mail::store::Store;
 use bmo_mail::wording::Wording;
 use serde_json::{Value, json};
 
-use crate::relations::stand_in;
+use crate::relations::{keys, stand_in};
 
 const TOKEN: &str = "test-token";
 const CONSOLE: &str = "test-console-credential";
@@ -307,6 +307,82 @@ async fn the_console_reads_the_whole_stream_only_by_the_platforms_relation() {
     .0,
     401
   );
+}
+
+/// A service whose settings name this account service (none where `account_service` is empty), holding one event
+/// of an account, answering on a port of its own.
+async fn service_asking(name: &str, account_service: Vec<(&'static str, String)>) -> String {
+  let folder = scratch(name);
+
+  built(&folder, Some(&vendored_layer()));
+
+  let mut environment = HashMap::from([
+    ("BMO_MAIL_SERVER__TOKEN".to_owned(), TOKEN.to_owned()),
+    ("BMO_MAIL_CONSOLE__TOKEN".to_owned(), CONSOLE.to_owned()),
+  ]);
+
+  environment.extend(account_service.into_iter().map(|(key, value)| (key.to_owned(), value)));
+
+  let settings = Settings::read(&folder, Some(environment)).expect("the settings read");
+  let store = Store::open(&settings.store.path).await.expect("the store opens");
+  let wording = Wording::load(&settings).expect("the words load");
+  let standing = Arc::new(Standing::new(settings, store, wording, None));
+  let app = router(Arc::clone(&standing)).expect("the routes stand");
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("the service listens");
+  let address = format!("http://{}", listener.local_addr().expect("the address is known"));
+
+  tokio::spawn(async move { axum::serve(listener, app).await });
+
+  standing
+    .events
+    .publish(
+      "folder.changed",
+      About {
+        id: 1,
+        owner: "7",
+        name: "first",
+      },
+      &json!({}),
+    )
+    .await;
+
+  address
+}
+
+#[tokio::test]
+async fn the_stream_is_refused_403_where_the_account_service_is_not_named_or_does_not_answer() {
+  let closed = std::net::TcpListener::bind("127.0.0.1:0").expect("a port is found");
+  let dead = format!("http://{}", closed.local_addr().expect("the address is known"));
+
+  drop(closed);
+
+  let named_none = service_asking("stream-unnamed", Vec::new()).await;
+  let silent = service_asking("stream-silent", keys(dead)).await;
+  let console = format!("Bearer {CONSOLE}");
+  let service_token = format!("Bearer {TOKEN}");
+
+  for address in [&named_none, &silent] {
+    for bearer in [&console, &service_token] {
+      for more in [
+        vec![],
+        vec![("owner-key", OWNER)],
+        vec![("owner-key", OWNER), ("owner-role", "administrator")],
+      ] {
+        let mut headers = vec![("accept", "application/json"), ("authorization", bearer.as_str())];
+
+        headers.extend(more.clone());
+
+        let (status, body) = call(address, "/events", &headers).await;
+        let answer: Value = serde_json::from_slice(&body).expect("the refusal reads");
+
+        assert_eq!(
+          (status, answer["code"].as_str()),
+          (403, Some("forbidden")),
+          "{address} {more:?}: {answer}"
+        );
+      }
+    }
+  }
 }
 
 #[tokio::test]
