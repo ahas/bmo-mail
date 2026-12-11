@@ -258,8 +258,40 @@ async fn the_console_reads_the_whole_stream_only_by_the_platforms_relation() {
     assert_eq!(read(bearer.clone(), vec![]).await, (200, vec!["folder.changed".to_owned()]));
   }
 
-  // A key still reads what its person reaches and nothing else, the platform's relation notwithstanding.
-  assert_eq!(read(console.clone(), vec![("owner-key", OWNER)]).await, (200, vec![]));
+  // A key is judged by its own person's relations alone, the platform's relation and any role claim
+  // notwithstanding: a person reaching no account is refused, and one reaching an account reads its events only.
+  standing
+    .events
+    .publish(
+      "folder.changed",
+      About {
+        id: 2,
+        owner: "8",
+        name: "second",
+      },
+      &json!({}),
+    )
+    .await;
+
+  assert_eq!(read(console.clone(), vec![("owner-key", OWNER)]).await.0, 403);
+  assert_eq!(
+    read(console.clone(), vec![("owner-key", OWNER), ("owner-role", "administrator")])
+      .await
+      .0,
+    403
+  );
+
+  held.lock().unwrap().grant(&format!("user:{OWNER}"), "member", "mail/account:1");
+
+  assert_eq!(
+    read(console.clone(), vec![("owner-key", OWNER)]).await,
+    (200, vec!["folder.changed".to_owned()])
+  );
+  assert_eq!(read(console.clone(), vec![]).await.1.len(), 2);
+
+  held.lock().unwrap().revoke(&format!("user:{OWNER}"), "member", "mail/account:1");
+
+  assert_eq!(read(console.clone(), vec![("owner-key", OWNER)]).await.0, 403);
 
   // The relation is the whole of the standing: deleting it ends the read, and a role claim brings none back.
   held.lock().unwrap().revoke("system:root", "owner", "mail/stream:events");

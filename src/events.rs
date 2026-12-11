@@ -130,6 +130,12 @@ impl Narrowing {
     Ok(())
   }
 
+  /// Whether the reader reaches any account asked about by `learn`; a reader naming no key is the platform's own,
+  /// whose relation was checked as it opened.
+  fn reaches_any(&self) -> bool {
+    self.key.is_none() || self.reached.lock().is_ok_and(|reached| reached.values().any(|reached| *reached))
+  }
+
   /// Whether the narrowing admits an event of `kind` of the account of `id` and `account`, once `learn` asked
   /// about it; an event of no account is admitted to nobody.
   fn admits(&self, kind: &str, id: Option<i64>, account: Option<&str>) -> bool {
@@ -228,6 +234,15 @@ impl Events {
     });
   }
 
+  /// The accounts the window holds events of, which a person may still reach after the account is forgotten.
+  async fn account_ids(&self) -> Result<Vec<i64>, MailFault> {
+    Ok(
+      sqlx::query_scalar("SELECT DISTINCT account_id FROM events WHERE account_id IS NOT NULL")
+        .fetch_all(&self.pool)
+        .await?,
+    )
+  }
+
   /// The events after `after` the narrowing admits, from the oldest kept where it names none, at most
   /// `limit`, and whether more stand past them; gone where the window no longer holds the events right after
   /// `after`.
@@ -307,6 +322,12 @@ fn unviewed() -> Refused {
     .next("Call through the console, which sets Owner-Key, or name the owner key in Owner-Key.")
 }
 
+fn unreached() -> Refused {
+  Refused::forbidden("the owner key reaches no account, so there is no event of the stream it may read")
+    .who_may("a person holding owner or member on a mail account, or a unit they stand in")
+    .next("Ask the account's owner to give the person member on it.")
+}
+
 fn gone() -> Refused {
   Refused::new(StatusCode::GONE, GONE, "the events after that number are no longer kept")
 }
@@ -339,6 +360,18 @@ impl Route for EventStream {
 
     let narrowing = Arc::new(Narrowing::of(standing.relations.clone(), key, &query));
     let events = &standing.events;
+
+    if narrowing.key.is_some() {
+      let mut ids: Vec<i64> = standing.accounts.all().await?.iter().map(|account| account.id).collect();
+
+      ids.extend(events.account_ids().await?);
+      narrowing.learn(ids).await?;
+
+      if !narrowing.reaches_any() {
+        return Err(unreached());
+      }
+    }
+
     let paged = headers
       .get(header::ACCEPT)
       .and_then(|value| value.to_str().ok())

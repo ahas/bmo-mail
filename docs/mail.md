@@ -183,7 +183,9 @@ machine」). Whose person a call answers for, and when it answers at all, is `do
   every `member` relation is the console's to give.
 - **A forgotten account's relations outlive it for the event window,** a day, so whoever reached it still reads
   its `account.deleted`; an hourly pass then removes every relation written on it. An own server's go with it.
-- **The events of an account** reach whoever reaches the account, asked of the account service as they are read.
+- **The events of an account** reach whoever reaches the account, asked of the account service as they are read. A
+  read naming an owner key opens only for a person who reaches an account of the store or of the event window, by
+  their own relations and never by a role header; one who reaches none is refused 403.
 - **The platform reads the whole stream by a relation.** The event stream is the object `mail/stream:events`; at
   start, and until it succeeds, the service writes `system:root` its `owner`, which includes `viewer`. A read of
   the stream naming no owner key is the console's own, and every event reaches it only while the account service

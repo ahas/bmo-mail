@@ -478,7 +478,7 @@ apply, and these of its own:
 
 `GET /events` is the service's one stream, as server-sent events: each event's SSE `event` is its kind, its
 `id` the event's number, and its `data` the event, `{"id", "kind", "at", "data"}`. A reader reads the events
-of the accounts the owner key it carries reaches alone, resumes with `Last-Event-ID` or `after`, narrows with `kinds` (a
+of the accounts the owner key it carries reaches alone, and is refused 403 `forbidden` where the key reaches none (only the person's own relations to the accounts are asked, never a role header), resumes with `Last-Event-ID` or `after`, narrows with `kinds` (a
 comma-separated list) and with `accountName`, and asks the same events as a page with
 `Accept: application/json`, by `after` and `limit` (1 to 1,000, 100 where none is given). The service keeps the events
 of the last day, at most 10,000; a resume from before them is answered 410 `gone`, and the reader reads the
