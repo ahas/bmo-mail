@@ -9,10 +9,10 @@ use serde::de::DeserializeOwned;
 
 use crate::wire::{
   Account, AccountKind, AccountPatch, Address, AddressQuery, Authorization, Draft, DraftPatch, Event,
-  EventQuery, Folder, FolderPatch, Health, Label, LabelPatch, ListQuery, Message, MessagePatch,
-  MessageQuery, NewAccount, NewAttachment, NewAuthorization, NewDraft, NewLabel, NewReceipt, NewRule,
-  NewRuleRun, NewSend, Page, Receipt, Rule, RulePatch, RuleRun, Send, Settings, SettingsPatch, SpamSender,
-  Summary, Thread, ThreadQuery, WireError,
+  EventQuery, Folder, FolderPatch, Health, Label, ListQuery, Message, MessagePatch, MessageQuery,
+  NewAccount, NewAttachment, NewAuthorization, NewDraft, NewLabel, NewReceipt, NewRule, NewRuleRun,
+  NewSend, Page, Receipt, Rule, RulePatch, RuleRun, Send, Settings, SettingsPatch, Summary, Thread,
+  ThreadQuery, WireError,
 };
 use crate::wire::{
   NewServer, NewServerTest, NewSystemMail, OutgoingServers, Server, ServerPatch, ServerQuery, ServerTest,
@@ -313,11 +313,6 @@ impl MailClient {
       .map_err(|why| ClientFailure::Unreadable(why.to_string()))
   }
 
-  /// `DELETE /accounts/{accountName}/messages/{messageId}`.
-  pub async fn delete_message(&self, account: &str, message: &str) -> Called<()> {
-    self.delete(&Self::message_path(account, message)).await
-  }
-
   /// `GET /accounts/{accountName}/messages/{messageId}/parts/{partId}/content`: the part's bytes.
   pub async fn part_content(&self, account: &str, message: &str, part: &str) -> Called<Vec<u8>> {
     self
@@ -340,13 +335,6 @@ impl MailClient {
   /// `POST /accounts/{accountName}/labels`.
   pub async fn create_label(&self, account: &str, label: &NewLabel) -> Called<Label> {
     self.with_body(Method::POST, &format!("{}/labels", Self::account(account)), label).await
-  }
-
-  /// `PATCH /accounts/{accountName}/labels/{labelId}`.
-  pub async fn change_label(&self, account: &str, label: &str, patch: &LabelPatch) -> Called<Label> {
-    let path = format!("{}/labels/{}", Self::account(account), segment(label));
-
-    self.with_body(Method::PATCH, &path, patch).await
   }
 
   /// `DELETE /accounts/{accountName}/labels/{labelId}`.
@@ -438,22 +426,6 @@ impl MailClient {
   pub async fn create_rule_run(&self, account: &str, run: &NewRuleRun) -> Called<RuleRun> {
     self
       .with_body(Method::POST, &format!("{}/rule-runs", Self::account(account)), run)
-      .await
-  }
-
-  /// `PUT /accounts/{accountName}/spam-senders/{address}`.
-  pub async fn put_spam_sender(&self, account: &str, address: &str) -> Called<SpamSender> {
-    self
-      .read(
-        self.request(Method::PUT, &format!("{}/spam-senders/{}", Self::account(account), segment(address))),
-      )
-      .await
-  }
-
-  /// `DELETE /accounts/{accountName}/spam-senders/{address}`.
-  pub async fn delete_spam_sender(&self, account: &str, address: &str) -> Called<()> {
-    self
-      .delete(&format!("{}/spam-senders/{}", Self::account(account), segment(address)))
       .await
   }
 
