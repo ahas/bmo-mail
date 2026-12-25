@@ -43,8 +43,6 @@ pub struct Settings {
   pub receiver: Upstream,
   pub account_service: Upstream,
   pub system_mail: SystemMail,
-  pub node: Upstream,
-  pub page_tokens: Upstream,
   pub graph: Graph,
 }
 
@@ -269,13 +267,7 @@ impl Settings {
     for file in [&mut settings.system_mail.token_file, &mut settings.system_mail.secrets_dir] {
       *file = file.take().filter(|file| !file.as_os_str().is_empty()).map(|file| dir.join(file));
     }
-    for upstream in [
-      &mut settings.agency,
-      &mut settings.receiver,
-      &mut settings.account_service,
-      &mut settings.node,
-      &mut settings.page_tokens,
-    ] {
+    for upstream in [&mut settings.agency, &mut settings.receiver, &mut settings.account_service] {
       upstream.token_file = upstream
         .token_file
         .take()

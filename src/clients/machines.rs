@@ -1,16 +1,14 @@
-//! The node service, as the hosted tool asks it: one run on a person's own node, made as the caller `bmo-mail`
-//! for that person's account (the node service's `docs/api.md`, 「Runs」).
+//! The machines, as the hosted tool asks them through `agency/machines`: one run on a person's own node for that
+//! person's account (bmo-app-sdk's `docs/slots.md`).
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::slots::MACHINES;
 use super::{Failure, Reach};
 use crate::client::segment;
 use crate::settings::Upstream;
-
-/// The unit's name in a sentence.
-const NAME: &str = "the node service";
 
 /// A command to run on a node for an account.
 #[derive(Serialize)]
@@ -25,7 +23,7 @@ pub struct RunAsk<'a> {
   pub env: BTreeMap<&'a str, String>,
 }
 
-/// A run's end, as the node service answers it.
+/// A run's end, as the machines answer it.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Run {
@@ -38,17 +36,12 @@ pub struct Run {
   pub stdout_cut: bool,
 }
 
-/// The node service's runs route, reached with the caller's own key or token.
-pub struct NodeService(Reach);
+/// The runs route of whoever fills the slot.
+pub struct Machines(Reach);
 
-impl NodeService {
+impl Machines {
   pub fn new(upstream: &Upstream) -> Result<Self, Failure> {
-    Reach::of(NAME, upstream).map(Self)
-  }
-
-  /// The same, asked first under the unit's `key`.
-  pub fn keyed(self, key: Option<String>) -> Self {
-    Self(self.0.bearing(key))
+    Reach::of(MACHINES, upstream).map(Self)
   }
 
   /// Runs `ask` on `node` and answers its end.

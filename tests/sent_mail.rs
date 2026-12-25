@@ -1,5 +1,5 @@
 //! The `mail_sent` entry (`docs/mail.md`, 「A person's sent mail, read on their own machine」), called as the tool
-//! host calls the tool, against stand-ins of the receiver, agency, the node service, the page-token service and
+//! host calls the tool, against stand-ins of the receiver, agency, the machines, the person tokens and
 //! Microsoft Graph served here: which machine the acting account reads Outlook on, the Outlook road and the Graph road in
 //! their order, what each upstream is asked with which token, and the refusals. Whose account a call acts for,
 //! and whose words its turn holds, is the tool's own reading (`crate::tool`) and is held there.
@@ -27,8 +27,7 @@ use crate::support::{acting_account, bearer, morning, refusal_text, refused};
 
 const AGENCY_TOKEN: &str = "agency-test-token";
 const RECEIVER_TOKEN: &str = "receiver-test-token";
-const NODE_TOKEN: &str = "node-caller-test-token";
-const TOKENS_CALLER: &str = "tokens-caller-test-token";
+const UNIT_KEY: &str = "unit-test-key";
 const PAGE_TOKEN: &str = "page-test-token";
 
 /// The first moment of 2026-11-20 in Asia/Seoul, the settings' default zone, and of the day after.
@@ -53,6 +52,8 @@ enum Tokens {
 
 /// The stand-in's script and what it was asked.
 struct Upstreams {
+  /// The slots the account service lists a filler for.
+  filled: Vec<&'static str>,
   outlook: Outlook,
   tokens: Tokens,
   /// Each supervisor name the receiver was asked to act as, with the token it was asked with, in order.
@@ -67,6 +68,21 @@ struct Upstreams {
 }
 
 type Shared = Arc<Mutex<Upstreams>>;
+
+const BOTH: [&str; 2] = ["agency/machines", "common/person-tokens"];
+
+/// The account service's list of attachments: one service at this stand-in's address filling each slot it is told.
+async fn attachments(State((upstreams, address)): State<(Shared, String)>) -> Response {
+  let filled = upstreams.lock().expect("the stand-in's record opens").filled.clone();
+  let list: Vec<Value> = filled
+    .iter()
+    .map(|slot| {
+      json!({ "service": "filler", "address": address, "name": {}, "icon": "i", "fills": [{ "slot": slot }] })
+    })
+    .collect();
+
+  axum::Json(json!({ "attachments": list })).into_response()
+}
 
 fn packed(answer: &Value) -> String {
   let mut gzip = GzEncoder::new(Vec::new(), Compression::default());
@@ -210,6 +226,7 @@ async fn graph_messages(
 /// upstream; the server ends with the test's runtime.
 async fn stand_in(name: &str, outlook: Outlook, tokens: Tokens) -> (Shared, PathBuf) {
   let upstreams = Arc::new(Mutex::new(Upstreams {
+    filled: BOTH.to_vec(),
     outlook,
     tokens,
     acting: Vec::new(),
@@ -224,6 +241,9 @@ async fn stand_in(name: &str, outlook: Outlook, tokens: Tokens) -> (Shared, Path
   let graph = Router::new()
     .route("/v1.0/me/mailFolders/sentitems/messages", get(graph_messages))
     .with_state((Arc::clone(&upstreams), address.clone()));
+  let listed = Router::new()
+    .route("/attachments", get(attachments))
+    .with_state((Arc::clone(&upstreams), address.clone()));
   let router = Router::new()
     .route("/acting-account", get(receiver))
     .route("/person-nodes", get(person_nodes))
@@ -231,6 +251,7 @@ async fn stand_in(name: &str, outlook: Outlook, tokens: Tokens) -> (Shared, Path
     .route("/nodes/{node}/runs", post(run))
     .route("/page-tokens", post(page_token))
     .with_state(Arc::clone(&upstreams))
+    .merge(listed)
     .merge(graph);
 
   tokio::spawn(async move { axum::serve(listener, router).await });
@@ -244,12 +265,7 @@ fn data_root(name: &str, address: &str) -> PathBuf {
   let _ = std::fs::remove_dir_all(&root);
 
   std::fs::create_dir_all(&env).expect("the data root is made");
-  for (file, token) in [
-    ("agency.token", AGENCY_TOKEN),
-    ("receiver.token", RECEIVER_TOKEN),
-    ("node.token", NODE_TOKEN),
-    ("tokens.token", TOKENS_CALLER),
-  ] {
+  for (file, token) in [("agency.token", AGENCY_TOKEN), ("receiver.token", RECEIVER_TOKEN)] {
     std::fs::write(env.join(file), format!("{token}\n")).expect("a token file is written");
   }
   std::fs::write(
@@ -257,12 +273,13 @@ fn data_root(name: &str, address: &str) -> PathBuf {
     format!(
       "[agency]\naddress = \"{address}\"\ntoken_file = \"agency.token\"\n\
        [receiver]\naddress = \"{address}\"\ntoken_file = \"receiver.token\"\n\
-       [node]\naddress = \"{address}\"\ntoken_file = \"node.token\"\n\
-       [page_tokens]\naddress = \"{address}\"\ntoken_file = \"tokens.token\"\n\
+       [account_service]\naddress = \"{address}\"\ntoken = \"web-token\"\n\
        [graph]\naddress = \"{address}/v1.0\"\n"
     ),
   )
   .expect("the settings are written");
+  std::fs::create_dir_all(env.join("identity")).expect("the keys' folder is made");
+  std::fs::write(env.join("identity/mail.token"), format!("{UNIT_KEY}\n")).expect("the key is written");
 
   root
 }
@@ -319,7 +336,7 @@ async fn the_outlook_road_reads_the_callers_own_persons_day_on_their_node() {
     "the receiver is asked for the account the caller's own supervisor acts as"
   );
   let (node, body, token) = &upstreams.runs[0];
-  assert_eq!((node.as_str(), token.as_str()), ("u60", NODE_TOKEN));
+  assert_eq!((node.as_str(), token.as_str()), ("u60", UNIT_KEY));
   assert_eq!(body["account"], json!("60"));
   assert_eq!(body["shell"], json!(SHELL));
   assert_eq!(body["env"][FROM_VARIABLE], json!(DAY_FROM.to_string()));
@@ -356,7 +373,7 @@ async fn the_graph_road_reads_with_the_page_token_where_outlook_does_not_stand()
   let upstreams = upstreams.lock().expect("the stand-in's record opens");
   assert_eq!(
     upstreams.page_tokens,
-    [(json!({ "account": 60, "scopes": SCOPES }), TOKENS_CALLER.to_owned())]
+    [(json!({ "account": 60, "scopes": SCOPES }), UNIT_KEY.to_owned())]
   );
   assert_eq!(
     upstreams.graph_pages,
@@ -461,7 +478,7 @@ async fn where_neither_road_stands_the_refusal_names_each_reason() {
     why.contains("Outlook: the read on u60 ended with 1: Exception calling GetActiveObject"),
     "{why}"
   );
-  assert!(why.contains("Graph: page-token service answered 503 not-ready"), "{why}");
+  assert!(why.contains("Graph: common/person-tokens answered 503 not-ready"), "{why}");
 }
 
 #[tokio::test]
@@ -514,4 +531,35 @@ async fn outlook_is_declared_to_the_account_service_as_a_service_read_on_a_node(
       && body["nodeProbe"]["missing"] == json!("classic Outlook"),
     "a node is asked whether classic Outlook is registered there: {body}"
   );
+}
+
+#[tokio::test]
+async fn one_slot_filled_alone_reads_on_its_road_and_neither_filled_refuses_before_any_call() {
+  let messages = json!([]);
+  for (filled, road) in [(vec![BOTH[0]], "outlook"), (vec![BOTH[1]], "graph")] {
+    let (upstreams, root) = stand_in(
+      &format!("only-{road}"),
+      Outlook::Answers(json!({ "standing": true, "messages": messages })),
+      Tokens::Hands,
+    )
+    .await;
+    upstreams.lock().expect("the stand-in's record opens").filled = filled;
+
+    let result = answer(&call(&root, "u60", json!({})), morning()).await;
+
+    assert_eq!(result["structuredContent"]["road"], json!(road), "{result}");
+    let upstreams = upstreams.lock().expect("the stand-in's record opens");
+    assert_eq!(upstreams.runs.is_empty(), road == "graph");
+    assert_eq!(upstreams.page_tokens.is_empty(), road == "outlook");
+  }
+
+  let (upstreams, root) =
+    stand_in("unfilled", Outlook::Answers(json!({ "standing": true })), Tokens::Hands).await;
+  upstreams.lock().expect("the stand-in's record opens").filled = Vec::new();
+
+  let why = refusal_text(&answer(&call(&root, "u60", json!({})), morning()).await);
+
+  assert!(why.contains("sent mail cannot be read here"), "{why}");
+  let upstreams = upstreams.lock().expect("the stand-in's record opens");
+  assert!(upstreams.chosen.is_empty() && upstreams.runs.is_empty() && upstreams.page_tokens.is_empty());
 }

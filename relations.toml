@@ -78,9 +78,9 @@ why = "The testbed probes the unit's health."
 
 # no relation: the operator's `health`, `console-reach` and `mcp` commands run on this machine and use the
 #   service token of the deployment's settings.
-# no relation: the node service declarations, the relation checks and writes and the delegation chain are calls on
-#   the account service's own objects; the receiver's, the agency's, the node service's and the page-token
-#   service's calls are judged on the objects those units declare.
+# no relation: the declarations of services read on a node, the relation checks and writes and the delegation chain are calls on
+#   the account service's own objects; the receiver's, the agency's and the slot fillers'
+#   calls are judged on the objects those units declare.
 # no relation: Microsoft Graph, IMAP, POP3 and SMTP calls go to external servers.
 
 # What the core gives this service today, asked for by itself (bmo-app-sdk's docs/attach.md).

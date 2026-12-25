@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::clients::Failure;
 use crate::clients::agency::Agency;
 use crate::clients::receiver::Receiver;
+use crate::clients::slots::{self, MACHINES, PERSON_TOKENS};
 use crate::declared;
 use crate::settings::Settings;
 
@@ -33,7 +34,7 @@ pub struct SentMailAsk {
 pub enum Road {
   /// The running classic Outlook on the person's machine.
   Outlook,
-  /// Microsoft Graph, with the token the page-token service lends for the person.
+  /// Microsoft Graph, with the token lent for the person.
   Graph,
 }
 
@@ -176,19 +177,38 @@ pub async fn read(
     .parse()
     .map_err(|_| format!("the time zone {} is none the tool knows", settings.wording.time_zone))?;
   let day = Day::of(ask.day.as_deref(), zone, now)?;
-  let node = node_of(settings, account).await?;
+  let filler = |slot| async move { slots::filler(settings, slot).await.map_err(|why| why.to_string()) };
+  let machines = filler(MACHINES).await;
+  let tokens = filler(PERSON_TOKENS).await;
+  if matches!((&machines, &tokens), (Ok(None), Ok(None))) {
+    return Err("sent mail cannot be read here: nothing stands to read it with".to_owned());
+  }
 
-  let own = declared::own_key(settings).ok();
-  let (road, mut messages) = match outlook::read(&settings.node, own.clone(), &node, account, &day).await {
-    Ok(messages) => (Road::Outlook, messages),
-    Err(outlook) => {
-      match graph::read(&settings.page_tokens, own, &settings.graph.address, account, &day).await {
-        Ok(messages) => (Road::Graph, messages),
-        Err(graph) => {
-          return Err(format!("neither road stood on {node}: Outlook: {outlook}; Graph: {graph}"));
-        }
-      }
+  let node = node_of(settings, account).await?;
+  let mut failed = Vec::new();
+  let mut read = None;
+  match machines {
+    Ok(Some(machines)) => match outlook::read(&machines, &node, account, &day).await {
+      Ok(messages) => read = Some((Road::Outlook, messages)),
+      Err(why) => failed.push(format!("Outlook: {why}")),
+    },
+    Ok(None) => {}
+    Err(why) => failed.push(format!("Outlook: {why}")),
+  }
+  if read.is_none() {
+    match tokens {
+      Ok(Some(tokens)) => match graph::read(&tokens, &settings.graph.address, account, &day).await {
+        Ok(messages) => read = Some((Road::Graph, messages)),
+        Err(why) => failed.push(format!("Graph: {why}")),
+      },
+      Ok(None) => {}
+      Err(why) => failed.push(format!("Graph: {why}")),
     }
+  }
+  let Some((road, mut messages)) = read else {
+    let none = if failed.len() > 1 { "neither road stood" } else { "the road did not stand" };
+
+    return Err(format!("{none} on {node}: {}", failed.join("; ")));
   };
   messages.sort_by_key(|message| message.sent_at);
 

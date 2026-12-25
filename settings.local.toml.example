@@ -27,11 +27,3 @@ token_file = "/srv/bmo-mail/env/receiver.token"
 [account_service]
 address = "http://127.0.0.1:3400"
 token = "accounts-token"
-
-[node]
-address = "http://127.0.0.1:3410"
-token_file = "/srv/bmo-mail/env/mail-node.token"
-
-[page_tokens]
-address = "http://127.0.0.1:3420"
-token_file = "/srv/bmo-mail/env/page-token-caller.token"

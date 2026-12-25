@@ -1,5 +1,5 @@
 //! The Graph road (`docs/mail.md`, 「A person's sent mail, read on their own machine」): a Graph access token read
-//! for the person from the page-token service, then the messages of their sent items folder sent within
+//! for the person through `common/person-tokens`, then the messages of their sent items folder sent within
 //! the day, followed page by page.
 
 use chrono::{DateTime, SecondsFormat};
@@ -118,19 +118,18 @@ fn next_page(graph: &str, link: &str) -> Result<Url, String> {
   Url::parse(link).map_err(|why| format!("Graph's next page does not read: {why}"))
 }
 
-/// The day's sent mail of `account`, read through Graph with the token the page-token service lends for them; why the road
+/// The day's sent mail of `account`, read through Graph with the token `common/person-tokens` lends for them; why the road
 /// does not stand otherwise.
 pub async fn read(
   upstream: &Upstream,
-  key: Option<String>,
   graph: &str,
   account: &str,
   day: &Day,
 ) -> Result<Vec<SentMessage>, String> {
-  // Graph stands on another machine, so its calls travel its address; the page-token service next door
+  // Graph stands on another machine, so its calls travel its address; the slot's filler next door
   // reaches its own client, on the road its address gives it.
   let http = Client::new();
-  let tokens = PageTokens::new(upstream).map_err(|why| why.to_string())?.keyed(key);
+  let tokens = PageTokens::new(upstream).map_err(|why| why.to_string())?;
   let token = tokens.page_token(account, &SCOPES).await.map_err(|why| why.to_string())?.token;
   let mut next = Some(first_page(graph, day)?);
   let mut messages = Vec::new();

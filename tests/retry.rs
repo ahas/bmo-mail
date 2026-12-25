@@ -2,7 +2,7 @@
 //! first, and under the token used before once where the callee refuses the key, over a stand-in that records who
 //! each call came as.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
@@ -11,8 +11,6 @@ use axum::response::{IntoResponse, Response};
 use bmo_mail::client::MailClient;
 use bmo_mail::clients::account_service::{AccountService, Relation};
 use bmo_mail::clients::agency::Agency;
-use bmo_mail::clients::node::{NodeService, RunAsk};
-use bmo_mail::clients::page_tokens::PageTokens;
 use bmo_mail::clients::receiver::Receiver;
 use bmo_mail::servers::organisation::Organisation;
 use bmo_mail::settings::{Settings, Upstream};
@@ -102,18 +100,6 @@ async fn roads(address: &str) {
   let agency = Agency::new(&upstream).expect("agency is named").keyed(own());
   assert_eq!(agency.own_node("7").await.expect("the records are answered"), None);
 
-  let node = NodeService::new(&upstream).expect("the node service is named").keyed(own());
-  let ask = RunAsk {
-    account: "7",
-    command: "true",
-    shell: "sh",
-    env: BTreeMap::new(),
-  };
-  assert_eq!(node.run("pc", &ask).await.expect("the run is answered").exit_code, Some(0));
-
-  let tokens = PageTokens::new(&upstream).expect("the page tokens are named").keyed(own());
-  assert_eq!(tokens.page_token("7", &["Mail.Read"]).await.expect("a token is lent").token, "lent");
-
   let mail = MailClient::new(address, TOKEN).with_key(host()).acting_for("7");
   assert!(mail.health().await.expect("the health is answered").ready);
 }
@@ -133,8 +119,6 @@ fn keyed() -> Vec<(String, String, String)> {
     call("/acting-account", KEY_AGENCY, ""),
     call("/chat/accounts/7", KEY_OWN, ""),
     call("/person-nodes", KEY_OWN, ""),
-    call("/nodes/pc/runs", KEY_OWN, ""),
-    call("/page-tokens", KEY_OWN, ""),
     call("/health", KEY_AGENCY, ""),
   ]
 }

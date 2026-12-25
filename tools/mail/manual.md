@@ -49,7 +49,7 @@ Notes:
 - The small lists page by `position`, messages by a message's `at`. Where `more` is true, ask again with
   `after` (the lists) or `before` (the messages) set to the last item of the page you hold.
 - `mail_sent` reads the person's own Outlook on their own PC: the classic Outlook running there, else Microsoft
-  Graph with the token the page-token service lends for them. Subjects, recipients and times alone: never a body
+  Graph with a token lent for them. Subjects, recipients and times alone: never a body
   or an attachment.
 
 ### Writing

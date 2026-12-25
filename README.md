@@ -10,8 +10,8 @@ service alone, for who reaches what and for its servers' delegation chain (`docs
 reaches」). Its hosted tool `mail` gives a person's supervisor that person's own mail: the accounts, folders and
 labels, a page of messages, one message and one conversation, a message's flags, labels and folder, drafts
 written, attached and sent, and what the person sent on a day, read from the
-Outlook on their own PC else from Microsoft Graph with a token an optional page-token service lends for them,
-through the receiver, agency, the node service and that page-token service. Every entry acts for the person whose
+Outlook on their own PC, through whatever fills the slot `agency/machines`, else from Microsoft Graph with a token
+lent by whatever fills `common/person-tokens`, after asking the receiver and agency which machine that is. Every entry acts for the person whose
 own words the turn it answers holds, and no entry takes a person, an account or an owner key as an argument, so a
 turn that is not one person's own is refused before anything is read. A coding harness of the deployment takes the
 service through its MCP server, `bmo-mail mcp`, and the `bmo-mail-mcp` skill; a console takes its screen through

@@ -1,5 +1,5 @@
 //! The Outlook road (`docs/mail.md`, 「A person's sent mail, read on their own machine」): a PowerShell read run
-//! on the person's node through the node service, which attaches to the classic Outlook already running there and
+//! on the person's node through `agency/machines`, which attaches to the classic Outlook already running there and
 //! never starts one, and answers the day's sent mail items compressed and encoded as plain characters.
 
 use std::collections::BTreeMap;
@@ -12,7 +12,7 @@ use serde::Deserialize;
 
 use super::{Day, SentMessage};
 use crate::clients::account_service::{AccountService, NodeServiceDeclaration, Probe};
-use crate::clients::node::{NodeService, RunAsk};
+use crate::clients::machines::{Machines, RunAsk};
 use crate::settings::Upstream;
 
 /// The variable the day's first moment is handed in, in epoch milliseconds.
@@ -46,7 +46,9 @@ pub async fn declare(upstream: Upstream, key: Option<String>) {
   for _ in 0..8 {
     match account_service.declare(&DECLARATION).await {
       Ok(()) => return,
-      Err(why) => eprintln!("mail: the account service did not take Outlook as a node service: {why}"),
+      Err(why) => {
+        eprintln!("mail: the account service did not take Outlook as a service read on a node: {why}")
+      }
     }
     tokio::time::sleep(wait).await;
     wait = (wait * 2).min(std::time::Duration::from_secs(300));
@@ -138,12 +140,11 @@ fn unpack(stdout: &str) -> Result<Answer, String> {
 /// stand otherwise.
 pub async fn read(
   upstream: &Upstream,
-  key: Option<String>,
   node: &str,
   account: &str,
   day: &Day,
 ) -> Result<Vec<SentMessage>, String> {
-  let service = NodeService::new(upstream).map_err(|why| why.to_string())?.keyed(key);
+  let machines = Machines::new(upstream).map_err(|why| why.to_string())?;
   let ask = RunAsk {
     account,
     command: SCRIPT,
@@ -153,7 +154,7 @@ pub async fn read(
       (TO_VARIABLE, day.to.timestamp_millis().to_string()),
     ]),
   };
-  let run = service.run(node, &ask).await.map_err(|why| why.to_string())?;
+  let run = machines.run(node, &ask).await.map_err(|why| why.to_string())?;
 
   if run.exit_code != Some(0) {
     let last = run

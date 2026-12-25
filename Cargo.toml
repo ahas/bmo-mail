@@ -32,6 +32,8 @@ axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
 base64 = "0.23.1"
 # The shared service skeleton: the serving loop and its graceful stop, and the coded answer shape.
 bmo-app-service = { path = "../../base/app-sdk/crates/service" }
+# Who fills a slot the hosted tool reaches.
+bmo-app-attach = { path = "../../base/app-sdk/crates/attach" }
 # The road a call to another unit of this machine takes: the socket beside its port where one answers.
 bmo-app-transport = { path = "../../base/app-sdk/crates/transport" }
 # The console face: the manifest, the bundle's files and their guard, by bmo-ui's console plugin contract.

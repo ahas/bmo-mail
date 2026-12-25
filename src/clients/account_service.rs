@@ -1,4 +1,4 @@
-//! The account service: the node service it reads declared to it (bmo-web's `docs/accounts.md`, 「Node
+//! The account service: the services this unit reads on a node declared to it (bmo-web's `docs/accounts.md`, 「Node
 //! services」), `PUT /node-services/{key}`, so a person chooses among their own nodes the one it is read on; and
 //! the platform's relations (bmo-web's `docs/accounts.md`, 「Relations」), written, removed and asked through
 //! `PUT` and `DELETE /relations`, `POST /relations/checks` and `POST /relations/subjects`.
@@ -60,7 +60,7 @@ struct Holders {
   subjects: Vec<String>,
 }
 
-/// The account service's node-service and relation routes.
+/// The account service's routes for services read on a node and for relations.
 #[derive(Clone)]
 pub struct AccountService(Reach);
 

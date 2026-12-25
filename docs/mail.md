@@ -946,9 +946,9 @@ flowchart TD
   Tool -->|"whose account; the node chosen for Outlook"| Receiver[the receiver]
   Tool -->|"else the person's own machine"| Agency[agency]
   Service["the service, as it starts"] -->|"Outlook, a service read on a node"| AccountService[the account service]
-  Tool -->|"a run, under mail's key, else as the caller bmo-mail"| Node[the node service]
+  Tool -->|"a run, under mail's key"| Node[agency/machines]
   Node -->|the hub| PC["the person's PC: the running Outlook"]
-  Tool -->|"a page token, for the account"| Tokens[page-token service]
+  Tool -->|"a token, for the account"| Tokens[common/person-tokens]
   Tool -->|"the person's token"| Graph[Microsoft Graph]
 ```
 
@@ -962,7 +962,7 @@ flowchart TD
   whether every word of the turn that supervisor is answering is that person's own, and where it is not, or the
   receiver answers nothing of it, the call is refused before any machine is asked (`docs/api.md`, 「The hosted
   tool」).
-- **Which machine.** Outlook is a node service, declared to the account service as the service starts under the
+- **Which machine.** Outlook is a service read on a node, declared to the account service as the service starts under the
   key `outlook` with the probe that asks a node whether classic Outlook is registered there (bmo-web's
   `docs/accounts.md`, 「Node services」). A person chooses the node Outlook is read on among their own nodes in
   their messenger settings, the same per-service choice a messenger account's node is, and every account reads
@@ -973,14 +973,16 @@ flowchart TD
   back.
 - **A node several accounts co-own** is read for an account only where that account chose it for Outlook. The
   Outlook and the sign-ins on a common machine are another person's session until the account itself names the
-  node; the node service judges again, on every run, that the account is among the node's owners.
+  node; whatever runs on the node judges again, on every run, that the account is among the node's owners.
 - **Whom the machine and the page token are asked for.** The account itself: the run on its node and its page
   token name the account the caller acts for, the owner's own account for the deployment's own callers.
 - **Two roads, tried in order.** The road, where Outlook does not stand, is Graph: a road that does not stand hands the read to the next, and the answer names
-  the road it came from. Where neither stands, the call is refused with each road's reason.
-  1. **Outlook on the machine.** A command runs on the node through the node service's runs route, made under
-     mail's own key for the account and, where that is refused or none stands, as the caller `bmo-mail`, so the
-     node service judges again that mail may run there and that the node is the account's own. The command attaches to a classic Outlook that is
+  the road it came from. Where neither stands, the call is refused with each road's reason. A road whose slot nothing fills (bmo-app-sdk's
+  `docs/slots.md`) is absent: it is not tried and gives no reason, and where both are empty the read is refused before
+  any machine is asked anything.
+  1. **Outlook on the machine.** A command runs on the node through the runs route of whatever fills `agency/machines`, made under
+     mail's own key for the account, so that service judges that mail may run there and that the node is the
+     account's own. The command attaches to a classic Outlook that is
      already running, through the object it registers for other programs, and never starts one: where no
      Outlook runs, or the running one cannot be attached to, it says so and the machine is left as it was.
      Attached, it walks the default mailbox's sent folder newest first, from the day's end back to its start,
@@ -988,18 +990,16 @@ flowchart TD
      address, an Exchange recipient's SMTP address where Outlook holds one, and whether it was a to, a cc or
      a bcc. The answer comes back compressed and encoded as plain characters, so a day of many messages fits
      the hub's ceiling on a command's output and no code page bends a subject.
-  2. **Microsoft Graph with the person's page token.** An optional page-token service, where the settings name one, hands over a
-     Graph access token for the person, for one of the scopes that read mail, asked under this service's own key and,
-     where that is refused, the caller token that road gives this service. The tool asks Graph for the messages
+  2. **Microsoft Graph with the person's page token.** Whatever fills `common/person-tokens` hands over a
+     Graph access token for the person, for one of the scopes that read mail, asked under this service's own key. The tool asks Graph for the messages
      of the person's own sent items folder sent within the day, reading the same fields, and follows Graph's
      pages to the last. The token serves this read alone: it is kept nowhere and written nowhere.
 - **The day** is a calendar date in the time zone the setting `wording.time_zone` names, today where none is
   given, from its midnight to the next. The messages are answered in the order they were sent.
 - **Nothing is kept.** The answer goes to the caller alone: no store row, event or log line carries a
   subject, a name or an address, and a refusal names the account and the node, never a message.
-- **What the machine needs:** classic Outlook running and signed in, or a page token the page-token service lends for the person;
-  and, for a run made under the caller's
-  token, the node's callers naming `bmo-mail` (the node service's `docs/nodes.md`, 「A node's callers」). Outlook's guard over a program reading
+- **What the machine needs:** classic Outlook running and signed in, or a token `common/person-tokens` lends for the person.
+  Outlook's guard over a program reading
   addresses is the machine's own setting: where it would ask the person, the command waits on that question
   until the hub's ceiling ends it, and the read goes on to Graph.
 

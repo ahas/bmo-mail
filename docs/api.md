@@ -861,8 +861,8 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
 | the account service | `POST /relations/check`, under the settings' `account_service` token, whether the acting person holds `editor` on `mail/machine:files`, for an entry taking a path |
 | the receiver | `GET /acting-account?supervisor=`, with the session's own holder, for the account that supervisor acts as and whose words the turn it is answering holds; `GET /chat/accounts/{account}?via=outlook` for the node that account chose for Outlook, 404 where it chose none |
 | agency | `GET /person-nodes` for the acting account's record marked `own`, where it chose no node for Outlook |
-| the node service | `POST /nodes/{nodeName}/runs`, under mail's own key and, where that is refused or none stands, as the caller `bmo-mail` with the token of its own, the command in `powershell`, the day's bounds handed as variables |
-| an optional page-token service | `POST /page-tokens`, under mail's own key and, where that is refused or none stands, as its caller with the token of its own, for the account and the scopes `Mail.ReadBasic`, `Mail.Read` and `Mail.ReadWrite` |
+| whatever fills `agency/machines` | `POST /nodes/{nodeName}/runs`, under mail's own key, the command in `powershell`, the day's bounds handed as variables |
+| whatever fills `common/person-tokens` | `POST /page-tokens`, under mail's own key, for the account and the scopes `Mail.ReadBasic`, `Mail.Read` and `Mail.ReadWrite` |
 | Microsoft Graph | the messages of the person's `sentitems` folder sent within the day, with the page token |
 
 ## What the service reaches
@@ -872,10 +872,12 @@ delegation chain and to declare Outlook as a service read on a node; its hosted 
 tool」 names.
 
 - **A unit's own key goes first** (`<data root>/env/identity/`): mail's own (`mail.token`) as `Caller-Key` beside
-  the token to the account service, and as the bearer to agency, the node service, the page-token service and the
+  the token to the account service, and as the bearer to agency and the
   receiver's chosen node; the tool host's (`agency.token`) as the bearer to the receiver's acting account and to
   this service's own routes. A callee that answers 401 or 403 is asked the same once more under the token alone,
-  said once in the journal for each callee.
+  said once in the journal for each callee. A slot's filler
+  is called under mail's key alone, and its refusal stands; a slot nothing fills is not called, and the road
+  through it is absent.
 
 - **The account service,** at the settings' `account_service` with its token, through its routes (bmo-web's
   `docs/boundary.md`, 「Organisation units」 and 「The delegation chain」; `docs/accounts.md`, 「Relations」) and
@@ -937,13 +939,9 @@ the settings folder.
 | `account_service` | `address`, `token_file` | the account service, which the service and the hosted tool ask who reaches what (「Who checks what」), the service asks for its servers' delegation chain (「Servers」) and declares Outlook to | none: no account or server is reached, no path of this machine is opened, and Outlook is not offered a node choice |
 | `system_mail` | `token`, `token_file` | the credential the account service presents for the platform's system mail (「System mail」) | none: only the service's token and a unit's key holding `mail/system-mail:root` reach the system mail's routes |
 | `system_mail` | `secrets_dir` | the secret store's folder, the data root's `env/`, the platform's space a system mail's secret address is read under, each unit's space standing in `units/` below it | none: a system mail that names a secret is refused |
-| `node` | `address` | the node service's address, where the hosted tool makes its runs | none: the Outlook road does not stand |
-| `node` | `token_file` | the file holding the token the node service's configuration gives the caller `bmo-mail` | none |
-| `page_tokens` | `address` | the optional page-token service's address, where the hosted tool asks a page token | none: the Graph road does not stand |
-| `page_tokens` | `token_file` | the file holding the token the page-token service's configuration gives this service as a page token caller | none |
 | `graph` | `address` | Microsoft Graph's address, its version included | `https://graph.microsoft.com/v1.0` |
 
-Each of `agency`, `receiver`, `account_service`, `node`, `page_tokens` and `system_mail` takes its token either as `token` itself or as
+Each of `agency`, `receiver`, `account_service` and `system_mail` takes its token either as `token` itself or as
 `token_file`, the file holding it; `token` stands first where both are given. A token file's surrounding
 whitespace is dropped, and the file is read at each call, so a token changed where it is kept is taken up at
 once. A `system_mail.token_file` that does not read, or holds nothing, stops the start naming the file; read

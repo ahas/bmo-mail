@@ -5,9 +5,10 @@
 
 pub mod account_service;
 pub mod agency;
-pub mod node;
+pub mod machines;
 pub mod page_tokens;
 pub mod receiver;
+pub mod slots;
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;

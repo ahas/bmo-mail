@@ -78,16 +78,6 @@ token_file = ""
 # under; an organisation unit's own secrets stand in units/<unit>/ below it.
 secrets_dir = ""
 
-[node]
-# The node service's address, where the tool runs the Outlook read as the caller bmo-mail.
-address = ""
-token_file = ""
-
-[page_tokens]
-# The page-token service's address, where the tool asks a person's page token as one of its callers.
-address = ""
-token_file = ""
-
 [graph]
 # Microsoft Graph's address, its version included.
 address = "https://graph.microsoft.com/v1.0"
