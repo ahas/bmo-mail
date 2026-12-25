@@ -14,6 +14,9 @@ fn the_retired_tables_are_taken_out_and_the_rest_stands_as_written() {
   .expect("the settings are written");
 
   assert_eq!(settle(&file), Ok(true));
-  assert_eq!(std::fs::read_to_string(&file).expect("they read"), "# kept\n[agency]\naddress = \"a\"\n");
+  assert_eq!(
+    std::fs::read_to_string(&file).expect("they read"),
+    "# kept\n[agency]\naddress = \"a\"\n"
+  );
   assert_eq!(settle(&file), Ok(false));
 }
