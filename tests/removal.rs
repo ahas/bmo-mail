@@ -260,10 +260,17 @@ fn the_delete_screen_words_every_removal_kind_in_every_language() {
 
 /// The delete screen words the unit and every kind the count answers, in every language.
 fn assert_worded(counts: &serde_json::Value) {
-  let words = bmo_app_service::manifest!().expect("the manifest reads").attach.expect("it attaches").words;
+  let words = bmo_app_service::manifest!()
+    .expect("the manifest reads")
+    .attach
+    .expect("it attaches")
+    .words;
   let kinds = counts.as_object().expect("the counts stand by kind").keys();
-  for key in std::iter::once("removal.unit".to_owned()).chain(kinds.map(|kind| format!("removal.kind.{kind}"))) {
-    let languages: Vec<&str> = words.get(&key).into_iter().flat_map(|said| said.keys()).map(String::as_str).collect();
+  for key in
+    std::iter::once("removal.unit".to_owned()).chain(kinds.map(|kind| format!("removal.kind.{kind}")))
+  {
+    let languages: Vec<&str> =
+      words.get(&key).into_iter().flat_map(|said| said.keys()).map(String::as_str).collect();
     assert_eq!(languages, ["en", "ja", "ko", "zh-CN"], "{key}");
   }
 }
