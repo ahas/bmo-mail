@@ -745,6 +745,31 @@ pub struct DraftAttachment {
   pub size: u64,
 }
 
+/// A picture that goes out in a draft's body, whether the body shows it or hides it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftPicture {
+  /// What the body names it by, as `cid:<contentId>`; null for one the body spells out itself, in a style or a
+  /// comment.
+  pub content_id: Option<String>,
+  pub name: String,
+  pub media_type: String,
+  /// Its bytes; for one the body spells out, as near as its text tells.
+  pub size: u64,
+  /// The bytes, in base64; null unless the read asked for them, and for a picture without a `contentId`.
+  #[serde(default)]
+  pub content: Option<String>,
+}
+
+/// What one draft is read with.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftQuery {
+  /// Whether each picture comes with its bytes.
+  #[serde(default)]
+  pub picture_data: bool,
+}
+
 /// A message being written, saved in the drafts folder.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -759,8 +784,16 @@ pub struct Draft {
   pub cc: Vec<Mailbox>,
   pub bcc: Vec<Mailbox>,
   pub subject: String,
-  /// The HTML it is written in.
+  /// The HTML it is written in, a picture of its own named by `cid:`.
   pub body: String,
+  /// Every picture that goes out in the body, each once.
+  #[serde(default)]
+  pub pictures: Vec<DraftPicture>,
+  /// The names the body shows a picture by, as `cid:<name>`, that no picture of the draft has, each once: each
+  /// would go out as a broken picture, so a send is refused unless its `acceptMissingPictures` names it. A quote
+  /// may name one its original never held or one past the quote's limit.
+  #[serde(default)]
+  pub missing_pictures: Vec<String>,
   pub attachments: Vec<DraftAttachment>,
   pub receipt_requested: bool,
   pub in_reply_to: Option<String>,
@@ -768,8 +801,8 @@ pub struct Draft {
   /// The message ID of the message it answers or carries.
   pub original_id: Option<String>,
   pub changed_at: i64,
-  /// What a send names to go only while the draft is as this answer has it; null in every answer but a
-  /// draft's own read.
+  /// What a send, a change or an attachment names to be taken only while the draft is as this answer has it;
+  /// filled by a draft's own read and by a write that named one, null in every other answer.
   pub revision: Option<String>,
 }
 
@@ -800,14 +833,26 @@ pub struct DraftPatch {
   pub bcc: Option<Vec<Mailbox>>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub subject: Option<String>,
-  /// HTML.
+  /// The whole body, as HTML.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub body: Option<String>,
+  /// The new text of a reply or a forward alone, as HTML; plain text goes in `leadText`. The signature and the
+  /// quoted original stay as the draft holds them. Never given with `body` or `leadText`.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub lead: Option<String>,
+  /// The new text of a reply or a forward as plain text, in place of `lead`: nothing in it is read as markup, and
+  /// its angle brackets, line breaks and spaces read as they were written.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub lead_text: Option<String>,
   /// The attachments to keep, by `partId`.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub attachments: Option<Vec<DraftAttachment>>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub receipt_requested: Option<bool>,
+  /// The `revision` of the read the change was made on: nothing is changed unless the draft is still that. The
+  /// answer then holds the saved draft's own.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub revision: Option<String>,
 }
 
 /// A file to attach to a draft.
@@ -818,6 +863,10 @@ pub struct NewAttachment {
   pub media_type: String,
   /// The file's bytes, in base64.
   pub content: String,
+  /// The `revision` of the read the file is added to: nothing is attached unless the draft is still that. The
+  /// answer then holds the saved draft's own.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub revision: Option<String>,
 }
 
 /// Where a send stands.
@@ -853,6 +902,8 @@ pub struct Send {
   pub send_at: i64,
   /// Why it failed, in English; null unless it did.
   pub failure: Option<String>,
+  /// The code of the refusal it failed on, `upstream-failed` where the mail server failed; null unless it failed.
+  pub failure_code: Option<String>,
 }
 
 /// A send to make.
@@ -867,6 +918,10 @@ pub struct NewSend {
   /// it stands where left out.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub revision: Option<String>,
+  /// The `missingPictures` the person was told of and said to send without, by name. A missing picture not named
+  /// here refuses the send.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub accept_missing_pictures: Vec<String>,
 }
 
 /// A read receipt to send.

@@ -50,16 +50,26 @@ under its new `id`: an id names a message in one folder only.
 2. `mail_draft_update` with `accountName` and `draftId` changes it: `to`, `cc` and `bcc` as lists of
    `{"name": "...", "address": "..."}` (`name` optional), `subject`, `body` as HTML (a plain paragraph is
    `<p>text</p>`), `attachments` to keep by `partId`, `receiptRequested`. Each field given replaces the draft's
-   own. A reply's body already holds the quoted original under the signature: read it first and write above it.
-3. `mail_draft_read` with `accountName` and `draftId` answers the finished draft with its `revision`. Show the
-   person the recipients, the subject, the attachments and what the body says.
+   own. A reply's or a forward's body already holds the quoted original under the signature: write the new text
+   alone rather than `body`, as `lead` where it is formatted (HTML) or as `leadText` where it is to read as it was
+   written, and the rest stays as it is. A second one replaces the first. A `body` written whole keeps the pictures
+   whose `cid:` addresses it keeps as `mail_draft_read` answered them. Where `missingPictures` in the answer holds a
+   name it did not hold before, write that picture into the `body` again as a base64 `data:` address in its `src`, or
+   take it out. A name there from the start is the quote's own. Any name left there refuses the send.
+3. `mail_draft_read` with `accountName` and `draftId` answers the finished draft with its `pictures` and
+   its `revision`. Show the person the recipients, the subject, the attachments, what the body says and each picture
+   with its size: every one listed goes out, also one the body hides. Where a line above the quote says pictures were
+   left out of it, tell them that too. Where `missingPictures` names any, tell them and ask whether to send without
+   them.
 4. Once they say to send it, `mail_send` with `accountName`, `draftId` and the `revision` of the read you showed
-   them. It waits in the service for the account's undo span (ten seconds unless the account sets another), or
+   them, and with the missing pictures they said to send without in `acceptMissingPictures`, never one they were not
+   told of. It waits in the service for the account's undo span (ten seconds unless the account sets another), or
    until `sendAt` (epoch milliseconds, within that span), and then goes; the answer is a send in state `waiting`.
    The draft is deleted once the message has gone and, where the account has a sent folder, its copy is in it.
 5. Soon after `sendAt` has passed, `mail_send_read` with `accountName` and `sendId` (the send's `id`) says
-   whether it went; where it failed, tell the person why. A sent send is kept for a minute and a failed one for
-   an hour, so a `not-found` here does not say it failed: read the draft. A draft that is gone went with the
+   whether it went; where it failed, tell the person why, and where `failureCode` is `draft-changed` or
+   `missing-pictures` take the step the table under "Refusals" names for it. A sent send is kept for a minute and
+   a failed one for an hour, so a `not-found` here does not say it failed: read the draft. A draft that is gone went with the
    send, unless the person threw it away; one that still stands is not known to have gone. Say which, and never
    send it again on your own.
 
@@ -78,11 +88,13 @@ instead.
 | `code` | What to do |
 |---|---|
 | `not-found` | The name or id names nothing, often an id from before a move. List again (`mail_messages`, `mail_folders`, `mail_labels`) and use the new id. From `mail_send_read` it is a send no longer kept: see step 5 of "Writing and sending". |
-| `bad-request` | The arguments are not the tool's shape, or `mail_update` names nothing to change or one flag or label both to add and to take off; fix what `error` names and call again. |
+| `bad-request` | The arguments are not the tool's shape, or `mail_update` names nothing to change or one flag or label both to add and to take off, or `mail_draft_update` gives two of `body`, `lead` and `leadText`; fix what `error` names and call again. |
 | `flag-not-settable` | Drop that flag and use only the flags listed under "Changing a message"; a label goes in `addLabelIds` or `removeLabelIds`. |
 | `unknown-label` | Take a `labelId` from `mail_labels`. |
 | `unknown-folder` | Take a `folderName` from `mail_folders`. |
 | `draft-changed` | The draft is no longer what was read. Read it with `mail_draft_read`, show the person what changed and ask them again before sending. |
+| `missing-pictures` | The body shows pictures the draft does not hold. Read it with `mail_draft_read` and tell the person which. Put them back or take them out of the `body`, or, once they say to send it without them, send it with their names in `acceptMissingPictures`. |
+| `no-lead-place` | The draft holds no place for a `lead` or a `leadText`: it is a new message, or its body was written whole without one. Write the whole `body` instead, a quoted original included with its `cid:` addresses. |
 | `no-recipients` | Set `to`, `cc` or `bcc` with `mail_draft_update`, then send again. |
 | `send-too-late` | Give a `sendAt` within the undo span, or leave it out. |
 | `upstream-failed` | The mail server did not answer. Ask again later. |

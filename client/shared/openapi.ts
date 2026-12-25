@@ -907,8 +907,20 @@ export interface components {
             cc: components["schemas"]["Mailbox"][];
             bcc: components["schemas"]["Mailbox"][];
             subject: string;
-            /** @description The HTML it is written in. */
+            /** @description The HTML it is written in, a picture of its own named by `cid:`. */
             body: string;
+            /**
+             * @description Every picture that goes out in the body, each once.
+             * @default []
+             */
+            pictures: components["schemas"]["DraftPicture"][];
+            /**
+             * @description The names the body shows a picture by, as `cid:<name>`, that no picture of the draft has, each once: each
+             *     would go out as a broken picture, so a send is refused unless its `acceptMissingPictures` names it. A quote
+             *     may name one its original never held or one past the quote's limit.
+             * @default []
+             */
+            missingPictures: string[];
             attachments: components["schemas"]["DraftAttachment"][];
             receiptRequested: boolean;
             inReplyTo?: string | null;
@@ -918,8 +930,8 @@ export interface components {
             /** Format: int64 */
             changedAt: number;
             /**
-             * @description What a send names to go only while the draft is as this answer has it; null in every answer but a
-             *     draft's own read.
+             * @description What a send, a change or an attachment names to be taken only while the draft is as this answer has it;
+             *     filled by a draft's own read and by a write that named one, null in every other answer.
              */
             revision?: string | null;
         };
@@ -936,6 +948,26 @@ export interface components {
              */
             name: string | null;
             address: string;
+        };
+        /** @description A picture that goes out in a draft's body, whether the body shows it or hides it. */
+        DraftPicture: {
+            /**
+             * @description What the body names it by, as `cid:<contentId>`; null for one the body spells out itself, in a style or a
+             *     comment.
+             */
+            contentId?: string | null;
+            name: string;
+            mediaType: string;
+            /**
+             * Format: uint64
+             * @description Its bytes; for one the body spells out, as near as its text tells.
+             */
+            size: number;
+            /**
+             * @description The bytes, in base64; null unless the read asked for them, and for a picture without a `contentId`.
+             * @default null
+             */
+            content: string | null;
         };
         /** @description An attachment of a draft: a part of the saved draft. */
         DraftAttachment: {
@@ -974,11 +1006,26 @@ export interface components {
             cc?: components["schemas"]["Mailbox"][] | null;
             bcc?: components["schemas"]["Mailbox"][] | null;
             subject?: string | null;
-            /** @description HTML. */
+            /** @description The whole body, as HTML. */
             body?: string | null;
+            /**
+             * @description The new text of a reply or a forward alone, as HTML; plain text goes in `leadText`. The signature and the
+             *     quoted original stay as the draft holds them. Never given with `body` or `leadText`.
+             */
+            lead?: string | null;
+            /**
+             * @description The new text of a reply or a forward as plain text, in place of `lead`: nothing in it is read as markup, and
+             *     its angle brackets, line breaks and spaces read as they were written.
+             */
+            leadText?: string | null;
             /** @description The attachments to keep, by `partId`. */
             attachments?: components["schemas"]["DraftAttachment"][] | null;
             receiptRequested?: boolean | null;
+            /**
+             * @description The `revision` of the read the change was made on: nothing is changed unless the draft is still that. The
+             *     answer then holds the saved draft's own.
+             */
+            revision?: string | null;
         };
         /** @description A file to attach to a draft. */
         NewAttachment: {
@@ -986,6 +1033,11 @@ export interface components {
             mediaType: string;
             /** @description The file's bytes, in base64. */
             content: string;
+            /**
+             * @description The `revision` of the read the file is added to: nothing is attached unless the draft is still that. The
+             *     answer then holds the saved draft's own.
+             */
+            revision?: string | null;
         };
         /** @description A page of a list. */
         FolderPage: {
@@ -1240,6 +1292,8 @@ export interface components {
             sendAt: number;
             /** @description Why it failed, in English; null unless it did. */
             failure?: string | null;
+            /** @description The code of the refusal it failed on, `upstream-failed` where the mail server failed; null unless it failed. */
+            failureCode?: string | null;
         };
         /**
          * @description Where a send stands.
@@ -1260,6 +1314,11 @@ export interface components {
              *     it stands where left out.
              */
             revision?: string | null;
+            /**
+             * @description The `missingPictures` the person was told of and said to send without, by name. A missing picture not named
+             *     here refuses the send.
+             */
+            acceptMissingPictures?: string[];
         };
         /** @description An account's settings. */
         Settings: {
@@ -1570,9 +1629,11 @@ export interface components {
          *     - `outside-trash` (422): a message to delete is not in spam or trash
          *     - `no-recipients` (422): a draft to send has no recipient
          *     - `send-too-late` (422): a send's sendAt is past the undo span from now
-         *     - `draft-changed` (422): the draft changed after the read a send names
+         *     - `draft-changed` (422): the draft changed after the read a send or a change names
+         *     - `missing-pictures` (422): the body of a draft to send shows a picture the draft does not hold and the send does not accept
          *     - `no-receipt-asked` (422): the message asks for no read receipt
          *     - `draft-not-placed` (422): the server did not say where it put a saved draft
+         *     - `no-lead-place` (422): a draft's change gives a lead or a leadText and the draft holds no place for one
          *     - `unknown-kind` (422): a body names a kind of account the service does not declare
          *     - `sign-in-failed` (422): the account's servers did not take its sign-in
          *     - `no-authorization` (422): an authorization is asked for a kind that signs in by password
@@ -1827,7 +1888,10 @@ export interface operations {
     };
     readAccountsDraftsByAccountNameDraftId: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Whether each picture comes with its bytes. */
+                pictureData?: boolean;
+            };
             header: {
                 /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
                 "Owner-Key": string;

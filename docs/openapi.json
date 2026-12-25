@@ -22,7 +22,7 @@
   "x-harness": {
     "plugin": "bmo-mail",
     "mcp": "bmo-mail mcp",
-    "entry": "A harness reads a mailbox with mail_messages and mail_thread, writes with mail_draft and mail_draft_update, shows the person what mail_draft_read answers, sends with mail_send and that read's revision once they say to, and checks with mail_send_read that it went."
+    "entry": "A harness reads a mailbox with mail_messages and mail_thread, writes with mail_draft and mail_draft_update (a reply's or a forward's new text as lead where it is formatted, as leadText where it is plain), shows the person what mail_draft_read answers, its pictures and their sizes among it, sends with mail_send and that read's revision once they say to, and checks with mail_send_read that it went."
   },
   "tags": [
     {
@@ -665,6 +665,17 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "name": "pictureData",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Whether each picture comes with its bytes.",
+              "default": false
+            },
+            "description": "Whether each picture comes with its bytes."
           }
         ]
       },
@@ -694,6 +705,8 @@
           "forbidden",
           "bad-request",
           "not-found",
+          "draft-changed",
+          "no-lead-place",
           "draft-not-placed",
           "failed",
           "upstream-failed",
@@ -769,6 +782,7 @@
           "forbidden",
           "bad-request",
           "not-found",
+          "draft-changed",
           "too-large",
           "draft-not-placed",
           "failed",
@@ -2101,6 +2115,7 @@
           "no-from",
           "send-too-late",
           "draft-changed",
+          "missing-pictures",
           "failed",
           "upstream-failed",
           "not-ready"
@@ -4427,7 +4442,23 @@
           },
           "body": {
             "type": "string",
-            "description": "The HTML it is written in."
+            "description": "The HTML it is written in, a picture of its own named by `cid:`."
+          },
+          "pictures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DraftPicture"
+            },
+            "description": "Every picture that goes out in the body, each once.",
+            "default": []
+          },
+          "missingPictures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names the body shows a picture by, as `cid:<name>`, that no picture of the draft has, each once: each\nwould go out as a broken picture, so a send is refused unless its `acceptMissingPictures` names it. A quote\nmay name one its original never held or one past the quote's limit.",
+            "default": []
           },
           "attachments": {
             "type": "array",
@@ -4466,7 +4497,7 @@
               "string",
               "null"
             ],
-            "description": "What a send names to go only while the draft is as this answer has it; null in every answer but a\ndraft's own read."
+            "description": "What a send, a change or an attachment names to be taken only while the draft is as this answer has it;\nfilled by a draft's own read and by a write that named one, null in every other answer."
           }
         },
         "required": [
@@ -4513,6 +4544,44 @@
           "address"
         ],
         "description": "A name and an address."
+      },
+      "DraftPicture": {
+        "type": "object",
+        "properties": {
+          "contentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the body names it by, as `cid:<contentId>`; null for one the body spells out itself, in a style or a\ncomment."
+          },
+          "name": {
+            "type": "string"
+          },
+          "mediaType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Its bytes; for one the body spells out, as near as its text tells."
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The bytes, in base64; null unless the read asked for them, and for a picture without a `contentId`.",
+            "default": null
+          }
+        },
+        "required": [
+          "name",
+          "mediaType",
+          "size"
+        ],
+        "description": "A picture that goes out in a draft's body, whether the body shows it or hides it."
       },
       "DraftAttachment": {
         "type": "object",
@@ -4610,7 +4679,21 @@
               "string",
               "null"
             ],
-            "description": "HTML."
+            "description": "The whole body, as HTML."
+          },
+          "lead": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The new text of a reply or a forward alone, as HTML; plain text goes in `leadText`. The signature and the\nquoted original stay as the draft holds them. Never given with `body` or `leadText`."
+          },
+          "leadText": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The new text of a reply or a forward as plain text, in place of `lead`: nothing in it is read as markup, and\nits angle brackets, line breaks and spaces read as they were written."
           },
           "attachments": {
             "type": [
@@ -4627,6 +4710,13 @@
               "boolean",
               "null"
             ]
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `revision` of the read the change was made on: nothing is changed unless the draft is still that. The\nanswer then holds the saved draft's own."
           }
         },
         "description": "A draft's change: each field given replaces the draft's own."
@@ -4644,6 +4734,13 @@
           "content": {
             "type": "string",
             "description": "The file's bytes, in base64."
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `revision` of the read the file is added to: nothing is attached unless the draft is still that. The\nanswer then holds the saved draft's own."
           }
         },
         "required": [
@@ -5474,6 +5571,13 @@
               "null"
             ],
             "description": "Why it failed, in English; null unless it did."
+          },
+          "failureCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The code of the refusal it failed on, `upstream-failed` where the mail server failed; null unless it failed."
           }
         },
         "required": [
@@ -5517,6 +5621,13 @@
               "null"
             ],
             "description": "The `revision` of the read the send was agreed on: the draft goes only while it is still that; sent as\nit stands where left out."
+          },
+          "acceptMissingPictures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The `missingPictures` the person was told of and said to send without, by name. A missing picture not named\nhere refuses the send."
           }
         },
         "required": [
@@ -6393,7 +6504,7 @@
     },
     "responses": {
       "Error": {
-        "description": "A failure, in the common error shape. The codes:\n- `bad-request` (400): the body, the query or the path is not the shape the route takes\n- `unauthorized` (401): the bearer token is missing or wrong\n- `forbidden` (403): the owner key is missing, or the person it names holds no relation allowing what was asked\n- `no-route` (404): no route answers this method and path\n- `not-found` (404): nothing stands at the key the path names\n- `conflict` (409): an account's or a label's name is taken, or a send has already gone\n- `gone` (410): the events after the number asked for are no longer kept\n- `too-large` (413): a file or a message is past the size the submission server takes\n- `too-many-labels` (422): the account holds the most labels it may\n- `flag-not-settable` (422): a flag is not one a request may set\n- `unknown-label` (422): a body names a label the account does not hold\n- `unknown-folder` (422): a body names a folder the mailbox does not hold\n- `unknown-message` (422): a body names a message the account does not hold\n- `outside-trash` (422): a message to delete is not in spam or trash\n- `no-recipients` (422): a draft to send has no recipient\n- `send-too-late` (422): a send's sendAt is past the undo span from now\n- `draft-changed` (422): the draft changed after the read a send names\n- `no-receipt-asked` (422): the message asks for no read receipt\n- `draft-not-placed` (422): the server did not say where it put a saved draft\n- `unknown-kind` (422): a body names a kind of account the service does not declare\n- `sign-in-failed` (422): the account's servers did not take its sign-in\n- `no-authorization` (422): an authorization is asked for a kind that signs in by password\n- `unknown-authorization` (422): a body names an authorization that is not the owner's, has run out or was used\n- `failed` (500): the service failed\n- `upstream-failed` (502): the mail server or the account service did not answer, or failed\n- `not-ready` (503): the service has no key file to seal an account's secrets with, or no account service to ask relations of",
+        "description": "A failure, in the common error shape. The codes:\n- `bad-request` (400): the body, the query or the path is not the shape the route takes\n- `unauthorized` (401): the bearer token is missing or wrong\n- `forbidden` (403): the owner key is missing, or the person it names holds no relation allowing what was asked\n- `no-route` (404): no route answers this method and path\n- `not-found` (404): nothing stands at the key the path names\n- `conflict` (409): an account's or a label's name is taken, or a send has already gone\n- `gone` (410): the events after the number asked for are no longer kept\n- `too-large` (413): a file or a message is past the size the submission server takes\n- `too-many-labels` (422): the account holds the most labels it may\n- `flag-not-settable` (422): a flag is not one a request may set\n- `unknown-label` (422): a body names a label the account does not hold\n- `unknown-folder` (422): a body names a folder the mailbox does not hold\n- `unknown-message` (422): a body names a message the account does not hold\n- `outside-trash` (422): a message to delete is not in spam or trash\n- `no-recipients` (422): a draft to send has no recipient\n- `send-too-late` (422): a send's sendAt is past the undo span from now\n- `draft-changed` (422): the draft changed after the read a send or a change names\n- `missing-pictures` (422): the body of a draft to send shows a picture the draft does not hold and the send does not accept\n- `no-receipt-asked` (422): the message asks for no read receipt\n- `draft-not-placed` (422): the server did not say where it put a saved draft\n- `no-lead-place` (422): a draft's change gives a lead or a leadText and the draft holds no place for one\n- `unknown-kind` (422): a body names a kind of account the service does not declare\n- `sign-in-failed` (422): the account's servers did not take its sign-in\n- `no-authorization` (422): an authorization is asked for a kind that signs in by password\n- `unknown-authorization` (422): a body names an authorization that is not the owner's, has run out or was used\n- `failed` (500): the service failed\n- `upstream-failed` (502): the mail server or the account service did not answer, or failed\n- `not-ready` (503): the service has no key file to seal an account's secrets with, or no account service to ask relations of",
         "content": {
           "application/json": {
             "schema": {
@@ -6764,7 +6875,7 @@
     },
     {
       "name": "mail_draft_update",
-      "description": "Change a draft: each field given replaces the draft's own, recipients as name and address, the body as HTML. The draft is saved again under the same id.",
+      "description": "Change a draft: each field given replaces the draft's own, recipients as name and address, the body as HTML. In a reply or a forward give the new text alone rather than body: lead where it is formatted, as HTML, or leadText where it is to read as it was written. The signature and the quoted original stay as they are. A draft with no place for it is refused no-lead-place. A body written whole keeps the pictures whose cid: addresses it keeps as they were read; missingPictures in the answer lists the names the draft holds no picture for. Where one was not there before, write that picture into body again as a data: address or take it out before the draft is sent. The draft is saved again under the same id.",
       "input": {
         "description": "A draft's change: each field given replaces the draft's own.",
         "type": "object",
@@ -6813,7 +6924,23 @@
             "default": null
           },
           "body": {
-            "description": "The body, as HTML.",
+            "description": "The whole body, as HTML.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "lead": {
+            "description": "The new text of a reply or a forward alone, as HTML; plain text goes in `leadText`. The signature and the\nquoted original stay as the draft holds them. Never given with `body` or `leadText`.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "leadText": {
+            "description": "The new text of a reply or a forward as plain text, in place of `lead`: nothing in it is read as markup, and\nits angle brackets, line breaks and spaces read as they were written.",
             "type": [
               "string",
               "null"
@@ -6852,7 +6979,7 @@
     },
     {
       "name": "mail_draft_read",
-      "description": "One draft as it stands, with its body and its revision: show the person what it says before sending it, and give mail_send that revision.",
+      "description": "One draft as it stands, with its body, its pictures and its revision: show the person what it says and every picture going out with its size, hidden ones included, before sending it, and give mail_send that revision.",
       "input": {
         "description": "One draft of an account.",
         "type": "object",
@@ -6877,7 +7004,7 @@
     },
     {
       "name": "mail_send",
-      "description": "Send a draft, only while it is still what the mail_draft_read of the given revision answered: it waits for the account's undo span, or until sendAt, and then goes; the answer's state is waiting.",
+      "description": "Send a draft, only while it is still what the mail_draft_read of the given revision answered and with no missing picture the person did not accept: it waits for the account's undo span, or until sendAt, and then goes; the answer's state is waiting.",
       "input": {
         "description": "A draft to send.",
         "type": "object",
@@ -6900,6 +7027,14 @@
             ],
             "format": "int64",
             "default": null
+          },
+          "acceptMissingPictures": {
+            "description": "The names in `missingPictures` the person was told of and said to send without. A picture is named here only\nonce they answered so; a missing one left out refuses the send.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
           }
         },
         "additionalProperties": false,

@@ -143,6 +143,14 @@ struct DraftChangeAsk {
   /// nothing written here is ever read back as an instruction.
   #[serde(default)]
   body: Option<String>,
+  /// The new text of a reply or a forward alone, as HTML; plain text goes in `leadText`. The signature and the
+  /// quoted original stay as the draft holds them. Never given with `body` or `leadText`.
+  #[serde(default)]
+  lead: Option<String>,
+  /// The new text of a reply or a forward as plain text, in place of `lead`: nothing in it is read as markup, and
+  /// its angle brackets, line breaks and spaces read as they were written.
+  #[serde(default)]
+  lead_text: Option<String>,
   /// The attachments to keep, each by its `partId`; the others are taken off the draft. Left out, every
   /// attachment stays.
   #[serde(default)]
@@ -160,6 +168,8 @@ impl DraftChangeAsk {
       && self.bcc.is_none()
       && self.subject.is_none()
       && self.body.is_none()
+      && self.lead.is_none()
+      && self.lead_text.is_none()
       && self.attachments.is_none()
       && self.receipt_requested.is_none()
   }
@@ -204,6 +214,10 @@ struct SendAsk {
   /// can take it back.
   #[serde(default)]
   send_at: Option<i64>,
+  /// The names in `missingPictures` the person was told of and said to send without. A picture is named here only
+  /// once they answered so; a missing one left out refuses the send.
+  #[serde(default)]
+  accept_missing_pictures: Vec<String>,
 }
 
 /// `mail_send_read`: the send to read.
@@ -313,8 +327,8 @@ impl Entry for ChangeDraft {
 
     if ask.names_nothing() {
       return Err(
-        "the change names nothing to change: give at least one of to, cc, bcc, subject, body, attachments and \
-         receiptRequested"
+        "the change names nothing to change: give at least one of to, cc, bcc, subject, body, lead, \
+         leadText, attachments and receiptRequested"
           .to_owned(),
       );
     }
@@ -325,8 +339,11 @@ impl Entry for ChangeDraft {
       bcc: ask.bcc,
       subject: ask.subject,
       body: ask.body,
+      lead: ask.lead,
+      lead_text: ask.lead_text,
       attachments: ask.attachments.map(kept),
       receipt_requested: ask.receipt_requested,
+      revision: None,
     };
     let draft = call
       .mail()
@@ -369,6 +386,7 @@ impl Entry for AttachFile {
       name: shown_as(file, ask.name),
       media_type: ask.media_type.unwrap_or_default(),
       content: STANDARD.encode(&bytes),
+      revision: None,
     };
     let draft = call.mail().attach(&ask.account_name, &ask.draft_id, &new).await.map_err(refused)?;
 
@@ -402,6 +420,7 @@ impl Entry for SendDraft {
       draft_id: ask.draft_id,
       send_at: ask.send_at,
       revision: Some(ask.revision),
+      accept_missing_pictures: ask.accept_missing_pictures,
     };
     let send = call.mail().create_send(&ask.account_name, &send).await.map_err(refused)?;
     let zone = call.zone()?;
@@ -418,6 +437,22 @@ impl Entry for SendDraft {
   }
 }
 
+/// The step to take after a send failed under this code.
+fn after_failure(code: Option<&str>) -> &'static str {
+  match code {
+    Some("missing-pictures") => {
+      "Nothing went out and the draft stays. Read it with bmo/mail_draft_read and tell the person which pictures \
+       are missing: put them back or take them out of the body, or, once the person says to send it without them, \
+       send it with that read's revision and their names in acceptMissingPictures."
+    }
+    Some("draft-changed") => {
+      "Nothing went out and the draft stays. Read it with bmo/mail_draft_read, show the person what changed and \
+       ask them again before sending."
+    }
+    _ => "Tell the person why, and send it again only where they say so.",
+  }
+}
+
 /// A send as a person reads it: its ids, where it stands, when it goes and why it failed.
 fn sending(send: &Send, zone: Tz) -> Vec<String> {
   let head = format!(
@@ -431,6 +466,7 @@ fn sending(send: &Send, zone: Tz) -> Vec<String> {
 
   if let Some(failure) = send.failure.as_deref().filter(|why| !why.trim().is_empty()) {
     lines.push(format!("it failed: {failure}"));
+    lines.push(after_failure(send.failure_code.as_deref()).to_owned());
   }
   if send.state == SendState::Waiting {
     lines.push(format!(

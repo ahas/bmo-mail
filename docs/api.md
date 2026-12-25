@@ -403,11 +403,11 @@ labels; one more is refused 422 `too-many-labels`.
 |---|---|---|
 | `GET /accounts/{accountName}/addresses` | query `q?`, `after?`, `limit?` | a page of the addresses written to or heard from, most used first |
 | `POST /accounts/{accountName}/drafts` | `replyTo?`, `replyAll?`, `forward?` | 201, the draft, saved in the drafts folder |
-| `GET /accounts/{accountName}/drafts/{draftId}` | | the draft |
-| `PATCH /accounts/{accountName}/drafts/{draftId}` | any of `to`, `cc`, `bcc`, `subject`, `body`, `attachments`, `receiptRequested` | the draft, saved again |
+| `GET /accounts/{accountName}/drafts/{draftId}` | query `pictureData?` | the draft |
+| `PATCH /accounts/{accountName}/drafts/{draftId}` | any of `to`, `cc`, `bcc`, `subject`, `body` or `lead` or `leadText`, `attachments`, `receiptRequested`; `revision?` | the draft, saved again |
 | `DELETE /accounts/{accountName}/drafts/{draftId}` | | 204 |
-| `POST /accounts/{accountName}/drafts/{draftId}/attachments` | `name`, `mediaType`, `content` (the bytes in base64) | 201, the draft with the file attached, saved again |
-| `POST /accounts/{accountName}/sends` | `draftId`, `sendAt?`, `revision?` | 201, the send |
+| `POST /accounts/{accountName}/drafts/{draftId}/attachments` | `name`, `mediaType`, `content` (the bytes in base64), `revision?` | 201, the draft with the file attached, saved again |
+| `POST /accounts/{accountName}/sends` | `draftId`, `sendAt?`, `revision?`, `acceptMissingPictures?` | 201, the send |
 | `GET /accounts/{accountName}/sends/{sendId}` | | the send |
 | `DELETE /accounts/{accountName}/sends/{sendId}` | | 204: the send is taken back and its draft stays |
 | `POST /accounts/{accountName}/receipts` | `messageId` | 201, `messageId` and `sent` |
@@ -416,34 +416,88 @@ labels; one more is refused 422 `too-many-labels`.
   against the address and the name.
 - **A draft is made by its start:** `replyTo` names the message it answers, with `replyAll` true to answer
   every recipient, and `forward` the message it carries; with neither it is a new message. It is saved in the
-  drafts folder at once, the account's signature in it.
+  drafts folder at once, the account's signature in it. A reply or a forward carries the pictures the
+  original's HTML shows, and one the original holds no inline part for is left as it stands. A content id names the
+  part of the very same id, else the one that differs in case alone, else the part its percent-decoded form names the
+  same two ways.
+- **A quote carries at most 10 MiB of different pictures.** They are taken in the order the original shows them; one
+  the room left cannot hold is left out, and a smaller one after it still goes. A line above the quote, in the
+  service's own words, says how many are left out, their size and the limit, so the person, the harness and the
+  recipient all read it.
 - **A draft** is `id`, `accountName`, `kind` (`new`, `reply` or `forward`), `from` (the account's mailbox where it
-  was started, null where a saved draft names no sender), `to`, `cc` and `bcc` (lists of mailboxes), `subject`, `body` (the HTML it is written in), `attachments`,
+  was started, null where a saved draft names no sender), `to`, `cc` and `bcc` (lists of mailboxes), `subject`, `body` (the HTML it is written in), `pictures`, `missingPictures`, `attachments`,
   `receiptRequested` (a read receipt is asked), `inReplyTo`, `references`, `originalId` (the message ID of the
   message it answers or carries, or null), `changedAt` and `revision`.
-- **A draft's revision** stands for its recipients, subject, body and attachments as a read of the draft
-  answers them: only `GET .../drafts/{draftId}` fills it, and every other answer holds null. A send that
-  names it goes only while those four are unchanged.
+- **A draft's `body` names its pictures by `cid:` and holds none of their bytes,** so a picture shown many times
+  is carried once. A `body` written back with those addresses keeps the pictures; one whose address is gone from it
+  leaves the draft. A picture may also be written into `body` as a base64 `data:` address in an element's `src`, and
+  the draft saved names it by `cid:` as the others. A name the draft holds no picture for is saved as it stands and
+  listed in `missingPictures`.
+- **`pictures`** lists every picture that goes out in the body, whether the body shows it or hides it: `contentId`
+  (what follows `cid:`), `name`, `mediaType`, `size` and `content`. `content` is null but where
+  `GET .../drafts/{draftId}` is asked `pictureData=true`, which fills it with the bytes in base64. A picture the body
+  spells out as a `data:` address outside a `src`, in a style or a comment, is listed with `contentId` and `content`
+  null and a size as near as its text tells.
+- **`missingPictures`** lists the names the body shows a picture by, as `cid:` in an element's `src`, that the draft
+  holds no picture for, each once, without `cid:`; each would go out as a broken picture. Every answer of a draft fills
+  it. A quote may bring a name its original held no part for, or one past the quote's limit, so a draft with such a
+  name is saved, and a send of it is refused unless the send accepts the name. One a written `body` added is put right
+  by writing that picture as a `data:` address or taking it out of the body.
+- **A draft's revision** stands for its recipients, subject, body with its pictures, and attachments as a read of the draft
+  answers them: `GET .../drafts/{draftId}` fills it, and a change or an attachment that names one answers the saved
+  draft's own; every other answer holds null. A send that names it goes only while those four are unchanged. It is
+  written as four digests joined by `.`, in that order, so two revisions tell which of the four differ; the
+  attachments' is of their names, types and bytes. `receiptRequested` is in none of them.
+- **A change or an attachment that names a `revision`** is made only while the draft is still that: a draft that
+  changed is refused 422 `draft-changed`, as a send is, and nothing of it is changed. One that names none is made on
+  the draft as it stands.
+- **The writes of one draft are made one after another:** a change, an attachment and a removal each wait for the one
+  under way, so of two that name one `revision` at the same moment one is made and the other refused. No other draft
+  waits for them. One under way is finished though its caller goes away, and a mail server's fault that ends it is
+  written to the journal; one whose caller goes while it waits is not made. A stop of the service can still end one
+  midway.
 - **A draft's attachment** is `partId` (its part in the saved draft), `name`, `mediaType` and `size`. A change
   of `attachments` names the ones to keep by `partId`; a file is added by the attachments route. A file that
   would take the message past the size the submission server takes is refused 413 `too-large`.
+- **A change writes one of `body`, `lead` and `leadText`,** never two (400 `bad-request`). `body` is the whole body.
+  `lead` and `leadText` are the new text of a reply or a forward alone: either replaces what the first `div`
+  carrying the attribute `data-lead` holds, which a reply and a forward are started with above the signature. The
+  signature and the quoted original stay as the draft holds them, and a second one replaces the first.
+  - **`leadText` is plain text** and reads as it was written: its angle brackets, line breaks and spaces are kept.
+  - **`lead` is HTML.** One that holds no element HTML names is taken as `leadText` is. A mail address or an
+    `http:`, `https:` or `mailto:` address in angle brackets stays text; any other unknown name in them is a tag. A
+    `script` is dropped and a `plaintext` leaves its text alone, and a `lead` whose markup would still reach past its
+    place goes in as text.
+  - **The `data-lead` mark is the saved draft's own.** A signature's and an original's are taken off as the draft is
+    started, and a mail sent carries none.
+
+  A draft holding no such place, a new message or one whose body was written without
+  it, is refused 422 `no-lead-place`, and is written by its whole `body`.
 - **A change of a draft** saves it anew under the same id: the new copy is written first and the one it
   replaces deleted after, or on a POP3 account replaced in one write, so a save that fails midway never loses
   the older copy.
-- **A send** is `id`, `accountName`, `draftId`, `state` (`waiting`, `sent`, `cancelled` or `failed`), `sendAt`
-  and `failure` (the English sentence of why it failed, or null). `sendAt` null sends after the account's undo
+- **A send** is `id`, `accountName`, `draftId`, `state` (`waiting`, `sent`, `cancelled` or `failed`), `sendAt`,
+  `failure` (the English sentence of why it failed, or null) and `failureCode` (the code of the refusal it failed on,
+  `upstream-failed` where the mail server failed, or null). `sendAt` null sends after the account's undo
   span, `undoSendMs`; a time already past sends at once; a time past the undo span from now is refused 422
   `send-too-late`. A draft with no recipient is refused 422 `no-recipients`, and one with no From header 422 `no-from`.
 - **A send that names a `revision`** is compared with the draft before it waits and again as it goes. A
   draft that changed is refused 422 `draft-changed`, the error naming what changed among `recipients`,
   `subject`, `body` and `attachments`; a change made during the wait ends the send `failed` with that
-  sentence, and the draft stays. A string no read answers is refused 400 `bad-request`. A send without one,
-  as a person makes it on the screen, sends the draft as it stands when it goes.
+  sentence, and the draft stays. A string no read answers is refused 400 `bad-request`. A send without one
+  sends the draft as it stands when it goes.
+- **A send of a draft with missing pictures** is refused 422 `missing-pictures`, the error naming each one, unless
+  `acceptMissingPictures` holds its name as `missingPictures` answers it: a person who was told of it said to send
+  without it. The draft is looked at before the send waits and again as it goes, whether or not the send names a
+  `revision`; a picture lost during the wait ends the send `failed`, and the draft stays.
 - **A send waits in the service.** Taking it back while it waits keeps the draft; after it went, a taking
   back is refused 409 `conflict`. Once sent, the message goes over submission, its copy goes into the sent
   folder read where the account has one, the draft is deleted and the recipients become known addresses. A
   sent or cancelled send is kept for a minute after it ended and a failed one for an hour, then answered 404;
   a service that stops while a send waits leaves its draft in drafts.
+- **A draft going out is written by nothing else.** A change, an attachment or a removal asked for from the moment its
+  send goes waits until the send has ended: a draft that went is answered 404 `not-found`, and one whose send failed
+  is written as it stands.
 - **A POP3 account writes as any account does,** through every route here, over its submission server. Its
   drafts are kept in the store and stand in its drafts folder, and a message sent leaves no copy anywhere
   (`docs/mail.md`, 「A POP3 account」).
@@ -512,9 +566,11 @@ apply, and these of its own:
 | 422 | `no-recipients` | a draft to send has no recipient |
 | 422 | `no-from` | a draft to send, or to save under a new `Message-ID`, has no From header |
 | 422 | `send-too-late` | a send's `sendAt` is past the undo span from now |
-| 422 | `draft-changed` | the draft changed after the read a send's `revision` came from |
+| 422 | `draft-changed` | the draft changed after the read the `revision` of a send, a change or an attachment came from |
+| 422 | `missing-pictures` | the body of a draft to send shows a picture the draft does not hold, and `acceptMissingPictures` does not name it |
 | 422 | `no-receipt-asked` | the message asks for no read receipt |
 | 422 | `draft-not-placed` | the server did not say where it put a saved draft, and its `Message-ID` finds it nowhere |
+| 422 | `no-lead-place` | a draft's change gives a `lead` or a `leadText` and the draft holds no place for one |
 | 422 | `unknown-kind` | a body names a kind of account the service does not declare |
 | 422 | `not-offered` | the account's kind does not offer what is asked: moving mail on a POP3 account |
 | 422 | `sign-in-failed` | the account's servers did not take its sign-in, or a system mail's server did not take its secret |
@@ -567,13 +623,14 @@ The words the service writes into a message are its own pack: one TOML file to a
 `wording/<language>.toml` under the settings folder, chosen by the setting `wording.language`. The repository
 ships four and builds them in: Korean `ko`, English `en`, Japanese `ja` and Simplified Chinese `zh-CN`. A
 service whose settings folder holds no file for its language writes the words shipped in it, and the Korean
-ones where none are; a file that stands there but cannot be read stops the start. A key holding `{name}` takes that value.
+ones where none are; a file that stands there but cannot be read stops the start, and one that holds no `[quote]` table takes the shipped words for it. A key holding `{name}` takes that value.
 
 | Key | Where it is written |
 |---|---|
 | `locale` | the locale a date is written in, such as `ko_KR` |
 | `date` | how a date is written, in `strftime` form |
 | `reply.attribution` (`date`, `from`) | the line over a quoted reply |
+| `quote.pictures_left_out` (`count`, `size`, `limit`) | the line above a quote that had no room for some of its pictures |
 | `forward.header`, `forward.from`, `forward.date`, `forward.subject`, `forward.to`, `forward.cc`, each taking the field of its name | the head of a forwarded original |
 | `receipt.subject` (`subject`), `receipt.body` (`account`, `subject`) | a read receipt sent |
 
@@ -659,13 +716,14 @@ the hosted tool (「The hosted tool」), which decides the person afresh on ever
 | `mail_update` | `PATCH /accounts/{accountName}/messages/{messageId}` | `accountName`, `messageId`; `addFlags`, `removeFlags`, `addLabelIds`, `removeLabelIds`, `folderName`, at least one |
 | `mail_thread` | `GET /accounts/{accountName}/threads/{threadId}` | `accountName`, `threadId` |
 | `mail_draft` | `POST /accounts/{accountName}/drafts` | `accountName`; `replyTo`, `replyAll`, `forward` |
-| `mail_draft_update` | `PATCH /accounts/{accountName}/drafts/{draftId}` | `accountName`, `draftId`; the fields to change |
+| `mail_draft_update` | `PATCH /accounts/{accountName}/drafts/{draftId}` | `accountName`, `draftId`; the fields to change, a reply's or a forward's new text as `lead` (HTML) or `leadText` (plain) |
 | `mail_draft_read` | `GET /accounts/{accountName}/drafts/{draftId}` | `accountName`, `draftId` |
-| `mail_send` | `POST /accounts/{accountName}/sends` | `accountName`, `draftId`, `revision`; `sendAt` |
+| `mail_send` | `POST /accounts/{accountName}/sends` | `accountName`, `draftId`, `revision`; `sendAt`, `acceptMissingPictures` |
 | `mail_send_read` | `GET /accounts/{accountName}/sends/{sendId}` | `accountName`, `sendId` |
 
 A draft goes only as the person read it, in the order of 「The hosted tool」: `mail_draft_read` and show the
-person, `mail_send` with that read's `revision` once they say to, read again and ask again on `draft-changed`,
+person, its pictures and their sizes and the missing ones included, `mail_send` with that read's `revision` and the
+missing pictures they accepted once they say to, read again and ask again on `draft-changed` and `missing-pictures`,
 and `mail_send_read` soon after `sendAt`.
 
 ## The hosted tool
@@ -685,12 +743,12 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
 | `bmo/mail_messages` | `GET /accounts/{accountName}/messages` | a page of messages, newest first and without their bodies, read from `folderName`, from `labelId`, or from the search `q` |
 | `bmo/mail_message` | `GET /accounts/{accountName}/messages/{messageId}` | one message, with its parts, its text and its HTML body where the message holds no text or the call asks `html` |
 | `bmo/mail_thread` | `GET /accounts/{accountName}/threads/{threadId}` | one conversation, oldest first, every message with its text and its HTML body where it holds no text or the call asks `html` |
-| `bmo/mail_draft_read` | `GET /accounts/{accountName}/drafts/{draftId}` | the draft with its body as `text`, its HTML where the call asks `html`, and the `revision` a send names |
+| `bmo/mail_draft_read` | `GET /accounts/{accountName}/drafts/{draftId}` | the draft with its body as `text`, its `pictures` without their bytes, its HTML where the call asks `html`, and the `revision` a send names |
 | `bmo/mail_update` | `PATCH /accounts/{accountName}/messages/{messageId}` | the message as it now stands, its bodies left out: `addFlags`, `removeFlags`, `addLabelIds`, `removeLabelIds`, `folderName` |
 | `bmo/mail_draft` | `POST /accounts/{accountName}/drafts` | the draft started and saved in the drafts folder, its body left out: `replyTo`, `replyAll`, `forward` |
-| `bmo/mail_draft_update` | `PATCH /accounts/{accountName}/drafts/{draftId}` | the draft saved again under the same id, its body left out: any of `to`, `cc`, `bcc`, `subject`, `body`, `attachments`, `receiptRequested` |
+| `bmo/mail_draft_update` | `PATCH /accounts/{accountName}/drafts/{draftId}` | the draft saved again under the same id, its body left out: any of `to`, `cc`, `bcc`, `subject`, `body` or `lead` or `leadText`, `attachments`, `receiptRequested` |
 | `bmo/mail_draft_attach` | `POST /accounts/{accountName}/drafts/{draftId}/attachments` | the draft with the file attached, its body left out; the file is read from `path` on the machine the call runs on, which is the person's alone who holds `editor` on the machine's files |
-| `bmo/mail_send` | `POST /accounts/{accountName}/sends` | the send, which waits for the account's undo span: `draftId`, `revision`, `sendAt?` |
+| `bmo/mail_send` | `POST /accounts/{accountName}/sends` | the send, which waits for the account's undo span: `draftId`, `revision`, `sendAt?`, `acceptMissingPictures?` |
 | `bmo/mail_send_read` | `GET /accounts/{accountName}/sends/{sendId}` | the send as it stands, with why it failed |
 | `bmo/mail_send_cancel` | `DELETE /accounts/{accountName}/sends/{sendId}` | lines saying the waiting send is taken back and its draft stays; the route answers nothing of its own |
 | `bmo/mail_sent` | none: the person's own machine | the subject, recipients and sending time of each message sent on `day`, on the Outlook road else the Graph road |
@@ -760,10 +818,12 @@ schemas, so adding one changes its own file, its manifest block and its schemas 
   which is how a flag no request may set, a send whose draft holds no recipient, a file taking the message past
   the server's size, and a send already gone are answered.
 - **A draft goes only as the person read it.** `bmo/mail_send` requires the `revision`, so the order is: read
-  the finished draft with `bmo/mail_draft_read` and show it to the person; once they say to send it, send with
-  that read's `revision`; on `draft-changed` read it again, show what differs and ask them again, never reading
-  and sending at once; soon after `sendAt`, check with `bmo/mail_send_read` and tell them where it failed, a
-  send no longer kept (404) saying nothing of whether it went.
+  the finished draft with `bmo/mail_draft_read` and show it to the person, with every picture that goes out and its
+  size, those the body hides included, and what `missingPictures` names; once they say to send it, send with
+  that read's `revision`, naming in `acceptMissingPictures` the missing pictures they said to send without and no
+  other; on `draft-changed` and `missing-pictures` read it again, show what differs or is missing and ask them again,
+  never reading and sending at once; soon after `sendAt`, check with `bmo/mail_send_read`, whose lines name the step
+  after a failure, and tell them where it failed, a send no longer kept (404) saying nothing of whether it went.
   The service holds the draft to the revision; that the person saw that read is the manual's and the skill's rule.
 - **A mail goes out only on the person's own word.** A flag, a label, a folder and a draft stay inside that
   person's mailbox; `bmo/mail_send` carries a message out to its recipients, so its manifest gives it the host's

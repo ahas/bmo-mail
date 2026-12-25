@@ -11,16 +11,18 @@ use base64::engine::general_purpose::STANDARD;
 use crate::account_settings::read_settings;
 use crate::fault::MailFault;
 use crate::http::{Answer, Call, Guard, Operation, Refused, Route, answer, inline, nothing, schema};
-use crate::mail::{AttachmentRef, MailAddress};
+use crate::mail::{self, AttachmentRef, MailAddress};
 use crate::members::address_of;
 use crate::routes::requests::{MailContext, address_shaped, message_at, one_line, with_account};
 use crate::wire::{
-  Address, AddressQuery, Draft, DraftPatch, Mailbox, NewAttachment, NewDraft, NewReceipt, NewSend, Page,
-  Receipt, Send,
+  Address, AddressQuery, Draft, DraftPatch, DraftQuery, Mailbox, NewAttachment, NewDraft, NewReceipt,
+  NewSend, Page, Receipt, Send,
 };
 use crate::writing::addresses::suggest_addresses;
-use crate::writing::compose::{forward_draft, new_draft, reply_draft};
+use crate::writing::agreed::Agreed;
+use crate::writing::compose::{Quoted, forward_draft, new_draft, reply_draft};
 use crate::writing::drafts::member;
+use crate::writing::lead::{with_lead, with_lead_text};
 use crate::writing::revision::DraftRevision;
 use crate::writing::send::{SEND_CHANGED, forget_later, queue_send};
 use crate::writing::staging::{attachments_fit, stage_file};
@@ -88,12 +90,18 @@ fn recipients(list: &[Mailbox]) -> Result<Vec<MailAddress>, Refused> {
     .collect()
 }
 
-/// The message a draft's start names, read with its bodies; a 422 where the account holds none.
-async fn original(mail: &MailContext, id: &str) -> Result<crate::mail::MailMessage, MailFault> {
+/// The most bytes of different pictures one quote carries, together: about 14 MB once written into a message, which
+/// leaves room for attachments under the 25 MB many servers take.
+const QUOTED_PICTURES: usize = 10 * 1024 * 1024;
+
+/// The message a draft's start names, read with its bodies and the pictures its HTML body shows; a 422 where the
+/// account holds none.
+async fn original(mail: &MailContext, id: &str) -> Result<Quoted, MailFault> {
   let unknown = || Refused::rule("unknown-message", "the account holds no message of that id");
   let at = message_at(id).map_err(|_| unknown())?;
+  let (message, held) = mail.mailbox.pictured_message(&at).await?.ok_or_else(unknown)?;
 
-  mail.mailbox.message(&at).await?.ok_or_else(|| unknown().into())
+  Ok(Quoted::of(message, &held, QUOTED_PICTURES))
 }
 
 /// `POST /accounts/{accountName}/drafts`: a draft started, saved in the drafts folder at once.
@@ -153,7 +161,7 @@ impl Route for ReadDraft {
     summary: "One draft.",
     tag: "accounts",
     keys: &[ACCOUNT, DRAFT],
-    query: None,
+    query: Some(inline::<DraftQuery>),
     body: None,
     status: 200,
     answer: Answer::Json(schema::<Draft>),
@@ -163,10 +171,17 @@ impl Route for ReadDraft {
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let id = call.key("draftId").await?;
+    let query: DraftQuery = call.query()?;
 
     with_account(&mut call, |mail| async move {
       let draft = mail.mailbox.draft(&id).await?;
       let mut read = member(mail.name(), &draft);
+
+      if query.picture_data {
+        for (shown, picture) in read.pictures.iter_mut().zip(&draft.pictures) {
+          shown.content = Some(STANDARD.encode(&picture.content));
+        }
+      }
 
       read.revision = Some(mail.mailbox.revision(&draft).await?.to_string());
 
@@ -177,6 +192,67 @@ impl Route for ReadDraft {
 }
 
 crate::route!(ReadDraft);
+
+/// The route's write of the draft `id` names, made once its turn comes and holding it until the write has ended.
+/// Begun, it is finished though the request goes away, on a task of its own: one stopped midway could leave two
+/// copies of the draft. The task itself writes a mail server's fault to the journal, since nobody may be left to
+/// answer. A request gone before the turn came writes nothing.
+async fn in_turn<Work, Done>(call: &mut Call, id: String, work: Work) -> Result<Response, Refused>
+where
+  Work: FnOnce(MailContext, String) -> Done,
+  Done: Future<Output = Result<Response, MailFault>> + std::marker::Send + 'static,
+{
+  with_account(call, |mail| async move {
+    let turn = mail.standing.draft_turns.take(mail.account.id, &id).await;
+    let write = work(mail, id);
+
+    tokio::spawn(async move {
+      let _turn = turn;
+
+      write.await.map_err(Refused::from)
+    })
+    .await
+    .map_err(MailFault::server)?
+    .map_err(MailFault::from)
+  })
+  .await
+}
+
+/// The draft a write changes, refused where it is no longer the revision the write names.
+async fn written_on(
+  mail: &MailContext,
+  id: &str,
+  read: Option<&DraftRevision>,
+) -> Result<mail::Draft, MailFault> {
+  let draft = mail.mailbox.draft(id).await?;
+
+  if let Some(read) = read {
+    read.check(&mail.mailbox.revision(&draft).await?)?;
+  }
+
+  Ok(draft)
+}
+
+/// The draft saved, as a write answers it: with its new revision where the write named the one it was made on.
+async fn saved(
+  mail: &MailContext,
+  draft: &mail::Draft,
+  read: Option<&DraftRevision>,
+) -> Result<Draft, MailFault> {
+  let saved = mail.mailbox.save_draft(draft).await?;
+  let mut answered = member(mail.name(), &saved);
+
+  if read.is_some() {
+    answered.revision = Some(mail.mailbox.revision(&saved).await?.to_string());
+  }
+
+  Ok(answered)
+}
+
+/// A revision a request names, read.
+fn named_revision(written: Option<&str>) -> Result<Option<DraftRevision>, Refused> {
+  written.map(str::parse).transpose()
+}
 
 /// `PATCH /accounts/{accountName}/drafts/{draftId}`: the fields given replace the draft's own, and the draft
 /// is saved anew under the same id.
@@ -194,7 +270,7 @@ impl Route for ChangeDraft {
     body: Some(schema::<DraftPatch>),
     status: 200,
     answer: Answer::Json(schema::<Draft>),
-    codes: &["not-found", "draft-not-placed"],
+    codes: &["not-found", "draft-changed", "no-lead-place", "draft-not-placed"],
     guard: Guard::Screen,
   };
 
@@ -202,8 +278,18 @@ impl Route for ChangeDraft {
     let id = call.key("draftId").await?;
     let patch: DraftPatch = call.body().await?;
 
-    with_account(&mut call, |mail| async move {
-      let mut draft = mail.mailbox.draft(&id).await?;
+    let writes = [&patch.body, &patch.lead, &patch.lead_text];
+
+    if writes.iter().filter(|given| given.is_some()).count() > 1 {
+      return Err(Refused::bad_request(
+        "a change writes one of body, lead and leadText, never two of them",
+      ));
+    }
+
+    let read = named_revision(patch.revision.as_deref())?;
+
+    in_turn(&mut call, id, |mail, id| async move {
+      let mut draft = written_on(&mail, &id, read.as_ref()).await?;
 
       if let Some(to) = &patch.to {
         draft.to = recipients(to)?;
@@ -225,6 +311,22 @@ impl Route for ChangeDraft {
         draft.html = body;
       }
 
+      let led = match (&patch.lead, &patch.lead_text) {
+        (Some(lead), _) => Some(with_lead(&draft.html, lead)),
+        (None, Some(text)) => Some(with_lead_text(&draft.html, text)),
+        (None, None) => None,
+      };
+
+      if let Some(led) = led {
+        draft.html = led.ok_or_else(|| {
+          Refused::rule(
+            "no-lead-place",
+            "the draft holds no place for a lead: it is a new message, or its body was written without one; write \
+             the whole body instead",
+          )
+        })?;
+      }
+
       if let Some(kept) = &patch.attachments {
         draft.attachments.retain(|attachment| match attachment {
           AttachmentRef::Part { part, .. } => kept.iter().any(|one| &one.part_id == part),
@@ -236,9 +338,7 @@ impl Route for ChangeDraft {
         draft.receipt = receipt;
       }
 
-      let saved = mail.mailbox.save_draft(&draft).await?;
-
-      Ok(answer(StatusCode::OK, &member(mail.name(), &saved)))
+      Ok(answer(StatusCode::OK, &saved(&mail, &draft, read.as_ref()).await?))
     })
     .await
   }
@@ -268,7 +368,7 @@ impl Route for DeleteDraft {
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let id = call.key("draftId").await?;
 
-    with_account(&mut call, |mail| async move {
+    in_turn(&mut call, id, |mail, id| async move {
       mail.mailbox.discard_draft(&id).await?;
 
       Ok(nothing())
@@ -295,19 +395,20 @@ impl Route for CreateAttachment {
     body: Some(schema::<NewAttachment>),
     status: 201,
     answer: Answer::Json(schema::<Draft>),
-    codes: &["not-found", "too-large", "draft-not-placed"],
+    codes: &["not-found", "draft-changed", "too-large", "draft-not-placed"],
     guard: Guard::Screen,
   };
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let id = call.key("draftId").await?;
     let file: NewAttachment = call.body().await?;
+    let read = named_revision(file.revision.as_deref())?;
 
-    with_account(&mut call, |mail| async move {
+    in_turn(&mut call, id, |mail, id| async move {
       let bytes = STANDARD
         .decode(file.content.trim())
         .map_err(|why| Refused::bad_request(format!("the content is not base64: {why}")))?;
-      let mut draft = mail.mailbox.draft(&id).await?;
+      let mut draft = written_on(&mail, &id, read.as_ref()).await?;
       let mut sizes: Vec<u64> = draft
         .attachments
         .iter()
@@ -337,9 +438,7 @@ impl Route for CreateAttachment {
         size: staged.size,
       });
 
-      let saved = mail.mailbox.save_draft(&draft).await?;
-
-      Ok(answer(StatusCode::CREATED, &member(mail.name(), &saved)))
+      Ok(answer(StatusCode::CREATED, &saved(&mail, &draft, read.as_ref()).await?))
     })
     .await
   }
@@ -363,13 +462,23 @@ impl Route for CreateSend {
     body: Some(schema::<NewSend>),
     status: 201,
     answer: Answer::Json(schema::<Send>),
-    codes: &["not-found", "no-recipients", "no-from", "send-too-late", "draft-changed"],
+    codes: &[
+      "not-found",
+      "no-recipients",
+      "no-from",
+      "send-too-late",
+      "draft-changed",
+      "missing-pictures",
+    ],
     guard: Guard::Screen,
   };
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let new: NewSend = call.body().await?;
-    let expected = new.revision.as_deref().map(str::parse::<DraftRevision>).transpose()?;
+    let agreed = Agreed {
+      revision: named_revision(new.revision.as_deref())?,
+      missing_pictures: new.accept_missing_pictures,
+    };
 
     with_account(&mut call, |mail| async move {
       let standing = Arc::clone(&mail.standing);
@@ -385,7 +494,7 @@ impl Route for CreateSend {
         Some(at) => at,
       };
       let mailbox = Arc::clone(&mail.mailbox);
-      let send = queue_send(standing, mailbox, &mail.account, &new.draft_id, send_at, expected).await?;
+      let send = queue_send(standing, mailbox, &mail.account, &new.draft_id, send_at, agreed).await?;
       mail.standing.events.publish(SEND_CHANGED, (&mail.account).into(), &send).await;
 
       Ok(answer(StatusCode::CREATED, &send))

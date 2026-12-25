@@ -30,8 +30,9 @@ pub const MCP: &str = "bmo-mail mcp";
 
 /// What a harness does first with it, which the server tells a harness when it starts.
 pub const ENTRY: &str = "A harness reads a mailbox with mail_messages and mail_thread, writes with mail_draft \
-  and mail_draft_update, shows the person what mail_draft_read answers, sends with mail_send and that read's \
-  revision once they say to, and checks with mail_send_read that it went.";
+  and mail_draft_update (a reply's or a forward's new text as lead where it is formatted, as leadText where it is \
+  plain), shows the person what mail_draft_read answers, its pictures and their sizes among it, sends with mail_send \
+  and that read's revision once they say to, and checks with mail_send_read that it went.";
 
 /// What a tool's call came to short of the route's answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -249,9 +250,17 @@ struct DraftUpdateInput {
   bcc: Option<Vec<Mailbox>>,
   #[serde(default)]
   subject: Option<String>,
-  /// The body, as HTML.
+  /// The whole body, as HTML.
   #[serde(default)]
   body: Option<String>,
+  /// The new text of a reply or a forward alone, as HTML; plain text goes in `leadText`. The signature and the
+  /// quoted original stay as the draft holds them. Never given with `body` or `leadText`.
+  #[serde(default)]
+  lead: Option<String>,
+  /// The new text of a reply or a forward as plain text, in place of `lead`: nothing in it is read as markup, and
+  /// its angle brackets, line breaks and spaces read as they were written.
+  #[serde(default)]
+  lead_text: Option<String>,
   /// The attachments to keep, by `partId`.
   #[serde(default)]
   attachments: Option<Vec<DraftAttachment>>,
@@ -289,6 +298,10 @@ struct SendInput {
   /// absent.
   #[serde(default)]
   send_at: Option<i64>,
+  /// The names in `missingPictures` the person was told of and said to send without. A picture is named here only
+  /// once they answered so; a missing one left out refuses the send.
+  #[serde(default)]
+  accept_missing_pictures: Vec<String>,
 }
 
 /// The twelve tools.
@@ -413,7 +426,12 @@ pub fn tools() -> Vec<MailTool> {
     tool(
       "mail_draft_update",
       "Change a draft: each field given replaces the draft's own, recipients as name and address, the body as \
-       HTML. The draft is saved again under the same id.",
+       HTML. In a reply or a forward give the new text alone rather than body: lead where it is formatted, as HTML, \
+       or leadText where it is to read as it was written. The signature and the quoted original stay as they are. \
+       A draft with no place for it is refused no-lead-place. A body written whole keeps the pictures whose cid: \
+       addresses it keeps as they were read; missingPictures in the answer lists the names the draft holds no picture \
+       for. Where one was not there before, write that picture into body again as a data: address or take it out \
+       before the draft is sent. The draft is saved again under the same id.",
       "PATCH /accounts/{accountName}/drafts/{draftId}",
       |client, asked: DraftUpdateInput| async move {
         let patch = DraftPatch {
@@ -422,8 +440,11 @@ pub fn tools() -> Vec<MailTool> {
           bcc: asked.bcc,
           subject: asked.subject,
           body: asked.body,
+          lead: asked.lead,
+          lead_text: asked.lead_text,
           attachments: asked.attachments,
           receipt_requested: asked.receipt_requested,
+          revision: None,
         };
 
         client
@@ -434,8 +455,8 @@ pub fn tools() -> Vec<MailTool> {
     ),
     tool(
       "mail_draft_read",
-      "One draft as it stands, with its body and its revision: show the person what it says before sending it, \
-       and give mail_send that revision.",
+      "One draft as it stands, with its body, its pictures and its revision: show the person what it says and every \
+       picture going out with its size, hidden ones included, before sending it, and give mail_send that revision.",
       "GET /accounts/{accountName}/drafts/{draftId}",
       |client, asked: DraftReadInput| async move {
         client.draft(&asked.account_name, &asked.draft_id).await.map_err(ToolFailure::Client)
@@ -443,14 +464,16 @@ pub fn tools() -> Vec<MailTool> {
     ),
     tool(
       "mail_send",
-      "Send a draft, only while it is still what the mail_draft_read of the given revision answered: it waits \
-       for the account's undo span, or until sendAt, and then goes; the answer's state is waiting.",
+      "Send a draft, only while it is still what the mail_draft_read of the given revision answered and with no \
+       missing picture the person did not accept: it waits for the account's undo span, or until sendAt, and then \
+       goes; the answer's state is waiting.",
       "POST /accounts/{accountName}/sends",
       |client, asked: SendInput| async move {
         let send = NewSend {
           draft_id: asked.draft_id,
           send_at: asked.send_at,
           revision: Some(asked.revision),
+          accept_missing_pictures: asked.accept_missing_pictures,
         };
 
         client.create_send(&asked.account_name, &send).await.map_err(ToolFailure::Client)

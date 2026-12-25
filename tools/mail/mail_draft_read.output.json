@@ -47,8 +47,24 @@
       "type": "string"
     },
     "body": {
-      "description": "The HTML it is written in.",
+      "description": "The HTML it is written in, a picture of its own named by `cid:`.",
       "type": "string"
+    },
+    "pictures": {
+      "description": "Every picture that goes out in the body, each once.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DraftPicture"
+      },
+      "default": []
+    },
+    "missingPictures": {
+      "description": "The names the body shows a picture by, as `cid:<name>`, that no picture of the draft has, each once: each\nwould go out as a broken picture, so a send is refused unless its `acceptMissingPictures` names it. A quote\nmay name one its original never held or one past the quote's limit.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
     },
     "attachments": {
       "type": "array",
@@ -83,7 +99,7 @@
       "format": "int64"
     },
     "revision": {
-      "description": "What a send names to go only while the draft is as this answer has it; null in every answer but a\ndraft's own read.",
+      "description": "What a send, a change or an attachment names to be taken only while the draft is as this answer has it;\nfilled by a draft's own read and by a write that named one, null in every other answer.",
       "type": [
         "string",
         "null"
@@ -137,6 +153,44 @@
       },
       "required": [
         "address"
+      ]
+    },
+    "DraftPicture": {
+      "description": "A picture that goes out in a draft's body, whether the body shows it or hides it.",
+      "type": "object",
+      "properties": {
+        "contentId": {
+          "description": "What the body names it by, as `cid:<contentId>`; null for one the body spells out itself, in a style or a\ncomment.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "mediaType": {
+          "type": "string"
+        },
+        "size": {
+          "description": "Its bytes; for one the body spells out, as near as its text tells.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "content": {
+          "description": "The bytes, in base64; null unless the read asked for them, and for a picture without a `contentId`.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "mediaType",
+        "size"
       ]
     },
     "DraftAttachment": {

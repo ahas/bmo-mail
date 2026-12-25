@@ -1,13 +1,10 @@
 //! Writing a message (`docs/mail.md`, 「Writing」): what a composer opens with — the signature, and for a
 //! reply or a forward the original quoted under it — and the MIME message a draft or a send is built into.
 
-use std::cell::RefCell;
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
 use ego_tree::NodeRef;
-use lol_html::{RewriteStrSettings, element, rewrite_str};
 use mail_builder::MessageBuilder;
 use mail_builder::headers::address::Address;
 use mail_builder::headers::content_type::ContentType;
@@ -20,9 +17,11 @@ use scraper::{Html, Node};
 
 use crate::fault::MailFault;
 use crate::http::Refused;
-use crate::mail::{AttachmentRef, Draft, DraftKind, MailAddress, MailMessage, MailSettings};
+use crate::mail::{AttachmentRef, Draft, DraftKind, MailAddress, MailMessage, MailSettings, Picture};
 use crate::members::bare_id;
 use crate::wording::{Wording, fill};
+use crate::writing::lead::{EMPTY_LEAD, holds_markup, text_html, unmarked};
+use crate::writing::pictures::{LeftOut, carry, file_name, picture_named};
 
 /// An attachment's bytes, ready to be written into a message.
 pub struct ResolvedAttachment {
@@ -86,16 +85,8 @@ pub fn forward_subject(subject: &str) -> String {
   }
 }
 
-/// Whether a text holds markup: an element of its own once read as HTML.
-fn holds_markup(text: &str) -> bool {
-  let fragment = Html::parse_fragment(text);
-  let root = fragment.root_element();
-
-  root.descendants().any(|node| node.id() != root.id() && node.value().is_element())
-}
-
 /// The signature under a new message. It is written in the mail editor and so is markup; one written as
-/// plain text is taken for text, so it still reads as it was written.
+/// plain text is taken for text, so it still reads as it was written. It holds no place for new text of its own.
 pub fn signature_html(signature: &str) -> String {
   let said = signature.trim();
 
@@ -103,11 +94,7 @@ pub fn signature_html(signature: &str) -> String {
     return String::new();
   }
 
-  let body = if holds_markup(said) {
-    said.to_owned()
-  } else {
-    format!("<p>{}</p>", text_to_html(said))
-  };
+  let body = if holds_markup(said) { unmarked(said) } else { text_html(said) };
 
   format!("<p>-- </p>{body}")
 }
@@ -124,11 +111,72 @@ fn named_list(addresses: &[MailAddress]) -> String {
   escape_html(&addresses.iter().map(named).collect::<Vec<_>>().join(", "))
 }
 
+/// A message a draft quotes, with the pictures its quote carries and those it had no room for.
+pub struct Quoted {
+  message: MailMessage,
+  pictures: Vec<Picture>,
+  left_out: LeftOut,
+  limit: usize,
+}
+
+impl Quoted {
+  /// The message with the pictures its HTML body shows, those named by content id read from `held`; different
+  /// pictures past `limit` bytes together are left out.
+  pub fn of(mut message: MailMessage, held: &[Picture], limit: usize) -> Self {
+    let Some(html) = message.html.take() else {
+      return Self {
+        message,
+        pictures: Vec::new(),
+        left_out: LeftOut::default(),
+        limit,
+      };
+    };
+    let carried = carry(&html, |cid| picture_named(held, cid), Some(limit));
+
+    message.html = Some(carried.html);
+
+    Self {
+      message,
+      pictures: carried.pictures,
+      left_out: carried.left_out,
+      limit,
+    }
+  }
+
+  /// The line above the quote that says which pictures it lacks; nothing where it lacks none.
+  fn notice(&self, wording: &Wording) -> String {
+    if self.left_out.count == 0 {
+      return String::new();
+    }
+
+    let line = fill(
+      &wording.quote.pictures_left_out,
+      &[
+        ("count", &self.left_out.count.to_string()),
+        ("size", &megabytes(self.left_out.size)),
+        ("limit", &megabytes(self.limit)),
+      ],
+    );
+
+    format!("<p>{}</p>", escape_html(&line))
+  }
+}
+
+/// A size as a person reads it, in megabytes rounded up to a tenth, so none reads as nothing.
+fn megabytes(bytes: usize) -> String {
+  let tenths = (bytes * 10).div_ceil(1024 * 1024);
+
+  format!("{} MB", tenths as f64 / 10.0)
+}
+
+/// The body a quote holds. A place for new text the original was itself written in is marked as one no longer,
+/// so the quote is never taken for the draft's own.
 fn original_body(original: &MailMessage) -> String {
-  original
-    .html
-    .clone()
-    .unwrap_or_else(|| text_to_html(original.text.as_deref().unwrap_or("")))
+  let Some(html) = &original.html else {
+    return text_to_html(original.text.as_deref().unwrap_or(""));
+  };
+
+  unmarked(html)
 }
 
 /// A new message: an empty line to write on, the signature under it, and the `Message-ID` it is saved under
@@ -141,6 +189,7 @@ pub fn new_draft(from: &str, settings: &MailSettings) -> Draft {
     bcc: Vec::new(),
     subject: String::new(),
     html: format!("<p></p>{}", signature_html(&settings.signature)),
+    pictures: Vec::new(),
     attachments: Vec::new(),
     receipt: settings.receipt_default,
     kind: DraftKind::New,
@@ -177,12 +226,13 @@ const REFERENCES_KEPT: usize = 20;
 /// for a reply to all, the account itself never among them. A reply to the account's own message follows it
 /// up: to its recipients, with its copies for a reply to all.
 pub fn reply_draft(
-  original: &MailMessage,
+  quoted: &Quoted,
   from: &str,
   all: bool,
   settings: &MailSettings,
   wording: &Wording,
 ) -> Draft {
+  let original = &quoted.message;
   let me = MailAddress {
     name: String::new(),
     address: from.to_owned(),
@@ -225,10 +275,12 @@ pub fn reply_draft(
     cc,
     subject: reply_subject(&original.listed.subject),
     html: format!(
-      "<p></p>{}<p>{said}</p><blockquote>{}</blockquote>",
+      "{EMPTY_LEAD}{}{}<p>{said}</p><blockquote>{}</blockquote>",
       signature_html(&settings.signature),
+      quoted.notice(wording),
       original_body(original)
     ),
+    pictures: quoted.pictures.clone(),
     kind: DraftKind::Reply,
     original: original.listed.message_id.clone(),
     in_reply_to: original.listed.message_id.clone(),
@@ -238,12 +290,8 @@ pub fn reply_draft(
 }
 
 /// A forward: the original's headers over its body, its attachments carried along.
-pub fn forward_draft(
-  original: &MailMessage,
-  from: &str,
-  settings: &MailSettings,
-  wording: &Wording,
-) -> Draft {
+pub fn forward_draft(quoted: &Quoted, from: &str, settings: &MailSettings, wording: &Wording) -> Draft {
+  let original = &quoted.message;
   let words = &wording.forward;
   let mut lines = vec![
     words.header.clone(),
@@ -260,11 +308,13 @@ pub fn forward_draft(
   Draft {
     subject: forward_subject(&original.listed.subject),
     html: format!(
-      "<p></p>{}<div>{}<br><br>{}</div>",
+      "{EMPTY_LEAD}{}{}<div>{}<br><br>{}</div>",
       signature_html(&settings.signature),
+      quoted.notice(wording),
       lines.join("<br>"),
       original_body(original)
     ),
+    pictures: quoted.pictures.clone(),
     attachments: original
       .attachments
       .iter()
@@ -347,110 +397,6 @@ pub fn html_to_text(html: &str) -> String {
   block_text(document.tree.root().children()).replace('\u{a0}', " ")
 }
 
-/// A picture written into the markup, as the message carries it.
-pub struct InlineImage {
-  pub cid: String,
-  pub filename: String,
-  pub kind: String,
-  pub content: Vec<u8>,
-}
-
-/// The suffix a picture's file is named with, by its type.
-fn image_suffix(kind: &str) -> &'static str {
-  match kind {
-    "image/png" => "png",
-    "image/jpeg" => "jpg",
-    "image/gif" => "gif",
-    "image/webp" => "webp",
-    "image/svg+xml" => "svg",
-    _ => "bin",
-  }
-}
-
-/// A `data:` address of a picture carried as base64: its type and its bytes.
-fn data_image(address: &str) -> Option<(String, Vec<u8>)> {
-  let rest = address
-    .get(..5)
-    .filter(|scheme| scheme.eq_ignore_ascii_case("data:"))
-    .map(|_| &address[5..])?;
-  let (kind, data) = rest.split_once(";base64,").or_else(|| rest.split_once(";BASE64,"))?;
-  let kind = kind.to_lowercase();
-  let subtype = kind.strip_prefix("image/")?;
-
-  if subtype.is_empty()
-    || !subtype.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-'))
-  {
-    return None;
-  }
-
-  let clean: String = data.chars().filter(|c| !c.is_whitespace()).collect();
-  let content = STANDARD.decode(clean).ok().filter(|content| !content.is_empty())?;
-
-  Some((kind, content))
-}
-
-/// The markup with each picture of its own replaced by the part carrying it, and those parts. A message's
-/// own pictures go out as inline parts rather than as addresses in the markup: a mail client shows a part
-/// it was handed, and a great many refuse a picture spelled out inside the markup. The content ID is made
-/// from where the picture stands and the message's ID, so building the same draft twice under one ID builds
-/// the same message.
-pub fn inline_images(html: &str, id: &str) -> (String, Vec<InlineImage>) {
-  let images: RefCell<Vec<InlineImage>> = RefCell::new(Vec::new());
-  let rewritten = rewrite_str(
-    html,
-    RewriteStrSettings::default().append_element_content_handler(element!("[src]", |picture| {
-      let Some((kind, content)) = picture.get_attribute("src").as_deref().and_then(data_image) else {
-        return Ok(());
-      };
-      let mut images = images.borrow_mut();
-      let at = images.len() + 1;
-      let cid = format!("image{at}.{id}");
-
-      picture.set_attribute("src", &format!("cid:{cid}"))?;
-      images.push(InlineImage {
-        filename: format!("image{at}.{}", image_suffix(&kind)),
-        cid,
-        kind,
-        content,
-      });
-
-      Ok(())
-    })),
-  );
-
-  match rewritten {
-    Ok(rewritten) => (rewritten, images.into_inner()),
-    Err(_) => (html.to_owned(), Vec::new()),
-  }
-}
-
-/// The way back from [`inline_images`]: every picture the markup names by `cid:` is carried as its own
-/// bytes again, as a `data:` address, where `part` finds the inline part of that content id as its type
-/// and its bytes. A `cid:` no part answers is left as it stands.
-pub fn data_images(html: &str, part: impl Fn(&str) -> Option<(String, Vec<u8>)>) -> String {
-  let rewritten = rewrite_str(
-    html,
-    RewriteStrSettings::default().append_element_content_handler(element!("[src]", |picture| {
-      let Some(src) = picture.get_attribute("src") else {
-        return Ok(());
-      };
-      let cid = src
-        .get(..4)
-        .filter(|scheme| scheme.eq_ignore_ascii_case("cid:"))
-        .map(|_| src[4..].trim_start_matches('<').trim_end_matches('>'));
-      let Some((kind, content)) = cid.and_then(&part) else {
-        return Ok(());
-      };
-
-      picture.set_attribute("src", &format!("data:{kind};base64,{}", STANDARD.encode(content)))?;
-
-      Ok(())
-    })),
-  );
-
-  rewritten.unwrap_or_else(|_| html.to_owned())
-}
-
 /// What a message is built for. A draft carries the headers that say what it answers, and its Bcc; a
 /// message sent carries neither, and the copy kept in the sent folder keeps its Bcc.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -506,27 +452,31 @@ pub fn build_message(
     Some(id) => bare_id(id),
     None => new_message_id(sender_of(draft)?),
   };
-  let id_seed: String = message_id
-    .chars()
-    .filter(|c| !matches!(c, '<' | '>' | '@') && !c.is_whitespace())
-    .collect();
-  let (html, images) = inline_images(&draft.html, if id_seed.is_empty() { "mail" } else { &id_seed });
+  // The mark of the place for new text is the draft's own, and leaves with no mail.
+  let html = if purpose == Purpose::Draft {
+    Cow::Borrowed(&draft.html)
+  } else {
+    Cow::Owned(unmarked(&draft.html))
+  };
+  let carried = carry(&html, |cid| picture_named(&draft.pictures, cid), None);
   let alternative = MimePart::new(
     "multipart/alternative",
     vec![
-      MimePart::new("text/plain", BodyPart::Text(html_to_text(&html).into())),
-      MimePart::new("text/html", BodyPart::Text(html.into())),
+      MimePart::new("text/plain", BodyPart::Text(html_to_text(&carried.html).into())),
+      MimePart::new("text/html", BodyPart::Text(carried.html.into())),
     ],
   );
-  let content = if images.is_empty() {
+  let content = if carried.pictures.is_empty() {
     alternative
   } else {
     let mut related = vec![alternative];
 
-    related.extend(images.into_iter().map(|image| {
-      MimePart::new(ContentType::new(image.kind), BodyPart::Binary(image.content.into()))
-        .header("Content-Disposition", ContentType::new("inline").attribute("filename", image.filename))
-        .cid(image.cid)
+    related.extend(carried.pictures.into_iter().enumerate().map(|(index, picture)| {
+      let name = file_name(index, &picture.kind);
+
+      MimePart::new(ContentType::new(picture.kind), BodyPart::Binary(picture.content.into()))
+        .header("Content-Disposition", ContentType::new("inline").attribute("filename", name))
+        .cid(picture.cid)
     }));
 
     MimePart::new("multipart/related", related)
