@@ -152,7 +152,7 @@ struct DraftReading {
 /// `mail_accounts`: `GET /accounts`, the person's own accounts.
 struct ReadAccounts;
 
-impl Entry for ReadAccounts {
+impl Entry<Calling> for ReadAccounts {
   const NAME: &'static str = "mail_accounts";
 
   fn schemas(&self) -> Schemas {
@@ -187,7 +187,7 @@ impl Entry for ReadAccounts {
 /// `mail_folders`: `GET /accounts/{accountName}/folders`.
 struct ReadFolders;
 
-impl Entry for ReadFolders {
+impl Entry<Calling> for ReadFolders {
   const NAME: &'static str = "mail_folders";
 
   fn schemas(&self) -> Schemas {
@@ -221,7 +221,7 @@ impl Entry for ReadFolders {
 /// `mail_labels`: `GET /accounts/{accountName}/labels`.
 struct ReadLabels;
 
-impl Entry for ReadLabels {
+impl Entry<Calling> for ReadLabels {
   const NAME: &'static str = "mail_labels";
 
   fn schemas(&self) -> Schemas {
@@ -251,7 +251,7 @@ impl Entry for ReadLabels {
 /// `mail_messages`: `GET /accounts/{accountName}/messages`, a page of messages, bodies left out.
 struct ReadMessages;
 
-impl Entry for ReadMessages {
+impl Entry<Calling> for ReadMessages {
   const NAME: &'static str = "mail_messages";
 
   fn schemas(&self) -> Schemas {
@@ -282,7 +282,7 @@ impl Entry for ReadMessages {
 /// `mail_message`: `GET /accounts/{accountName}/messages/{messageId}`, one message with its bodies.
 struct ReadMessage;
 
-impl Entry for ReadMessage {
+impl Entry<Calling> for ReadMessage {
   const NAME: &'static str = "mail_message";
 
   fn schemas(&self) -> Schemas {
@@ -302,7 +302,7 @@ impl Entry for ReadMessage {
 /// `mail_thread`: `GET /accounts/{accountName}/threads/{threadId}`, one conversation, oldest first.
 struct ReadThread;
 
-impl Entry for ReadThread {
+impl Entry<Calling> for ReadThread {
   const NAME: &'static str = "mail_thread";
 
   fn schemas(&self) -> Schemas {
@@ -334,7 +334,7 @@ impl Entry for ReadThread {
 /// `mail_send` names.
 struct ReadDraft;
 
-impl Entry for ReadDraft {
+impl Entry<Calling> for ReadDraft {
   const NAME: &'static str = "mail_draft_read";
 
   fn schemas(&self) -> Schemas {
@@ -365,7 +365,7 @@ impl Entry for ReadDraft {
 /// sent mail, read on their own machine」).
 struct ReadSentDay;
 
-impl Entry for ReadSentDay {
+impl Entry<Calling> for ReadSentDay {
   const NAME: &'static str = "mail_sent";
 
   fn schemas(&self) -> Schemas {

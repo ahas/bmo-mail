@@ -245,7 +245,7 @@ struct CancelAsk {
 /// `mail_update`: `PATCH /accounts/{accountName}/messages/{messageId}`, one message's flags, labels and folder.
 struct ChangeMessage;
 
-impl Entry for ChangeMessage {
+impl Entry<Calling> for ChangeMessage {
   const NAME: &'static str = "mail_update";
 
   fn schemas(&self) -> Schemas {
@@ -292,7 +292,7 @@ impl Entry for ChangeMessage {
 /// `mail_draft`: `POST /accounts/{accountName}/drafts`, a draft started and saved in the drafts folder.
 struct MakeDraft;
 
-impl Entry for MakeDraft {
+impl Entry<Calling> for MakeDraft {
   const NAME: &'static str = "mail_draft";
 
   fn schemas(&self) -> Schemas {
@@ -315,7 +315,7 @@ impl Entry for MakeDraft {
 /// `mail_draft_update`: `PATCH /accounts/{accountName}/drafts/{draftId}`, the draft saved again under its id.
 struct ChangeDraft;
 
-impl Entry for ChangeDraft {
+impl Entry<Calling> for ChangeDraft {
   const NAME: &'static str = "mail_draft_update";
 
   fn schemas(&self) -> Schemas {
@@ -365,7 +365,7 @@ const MACHINE_PATHS: &str =
 /// attached to the draft.
 struct AttachFile;
 
-impl Entry for AttachFile {
+impl Entry<Calling> for AttachFile {
   const NAME: &'static str = "mail_draft_attach";
 
   fn schemas(&self) -> Schemas {
@@ -397,7 +397,7 @@ impl Entry for AttachFile {
 /// `mail_send`: `POST /accounts/{accountName}/sends`, a draft sent once the account's undo span has run.
 struct SendDraft;
 
-impl Entry for SendDraft {
+impl Entry<Calling> for SendDraft {
   const NAME: &'static str = "mail_send";
 
   fn schemas(&self) -> Schemas {
@@ -481,7 +481,7 @@ fn sending(send: &Send, zone: Tz) -> Vec<String> {
 /// `mail_send_read`: `GET /accounts/{accountName}/sends/{sendId}`, a send as it stands.
 struct ReadSend;
 
-impl Entry for ReadSend {
+impl Entry<Calling> for ReadSend {
   const NAME: &'static str = "mail_send_read";
 
   fn schemas(&self) -> Schemas {
@@ -500,7 +500,7 @@ impl Entry for ReadSend {
 /// `mail_send_cancel`: `DELETE /accounts/{accountName}/sends/{sendId}`, a send still waiting taken back.
 struct TakeBackSend;
 
-impl Entry for TakeBackSend {
+impl Entry<Calling> for TakeBackSend {
   const NAME: &'static str = "mail_send_cancel";
 
   fn schemas(&self) -> Schemas {

@@ -13,15 +13,14 @@ pub mod reading;
 pub mod showing;
 pub mod writing;
 
-use std::collections::BTreeMap;
-use std::future::Future;
 use std::path::Path;
-use std::pin::Pin;
 
+use bmo_app_tool::entry;
+pub use bmo_app_tool::entry::{Answer, Entry, Held, Schemas, input_schema_of, schemas_of};
+use bmo_app_tool::entry::{failure, refusal};
+pub use bmo_app_tool::{DATA_ROOT_VARIABLE, PROTOCOL};
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
-use schemars::JsonSchema;
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -36,86 +35,6 @@ pub use inventory;
 pub const NAMESPACE: &str = "bmo";
 /// The tool's name, the name its folder and its registration go by.
 pub const TOOL: &str = "mail";
-/// The protocol version the host hands a call with.
-pub const PROTOCOL: u32 = 1;
-/// The record's variable naming the data root.
-pub const DATA_ROOT_VARIABLE: &str = "BMO_DATA_DIR";
-
-/// One session's record, as much of it as the tool reads: who holds it, where the deployment's settings stand,
-/// and the place its room is read from. The holder is written by the issuer of the session and no argument
-/// names another.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Session {
-  #[serde(default)]
-  holder_name: String,
-  #[serde(default)]
-  variables: BTreeMap<String, String>,
-  #[serde(default)]
-  labels: serde_json::Map<String, Value>,
-}
-
-/// One call as the host hands it.
-#[derive(Deserialize)]
-struct Handed {
-  protocol: u32,
-  #[serde(default)]
-  kind: String,
-  #[serde(default)]
-  entry: Option<String>,
-  #[serde(default)]
-  arguments: Option<Value>,
-  session: Session,
-}
-
-/// What an entry answers: the lines a person reads, and the value a program reads beside them.
-pub struct Answer {
-  pub text: String,
-  pub structured: Value,
-}
-
-impl Answer {
-  /// `lines` a person reads, with `structured` the answer's own value beside them.
-  pub fn reading(lines: impl IntoIterator<Item = String>, structured: Value) -> Self {
-    let text = lines.into_iter().collect::<Vec<_>>().join("\n");
-
-    Self {
-      text: if text.is_empty() { "Nothing stands there.".to_owned() } else { text },
-      structured,
-    }
-  }
-}
-
-/// An entry's JSON Schemas, written as its folder keeps them beside the manifest.
-pub struct Schemas {
-  pub input: String,
-  pub output: Option<String>,
-}
-
-/// The schemas of the entry that takes `Ask` and answers `Answered`.
-pub fn schemas_of<Ask: JsonSchema, Answered: JsonSchema>() -> Schemas {
-  Schemas {
-    input: written(schemars::schema_for!(Ask)),
-    output: Some(written(schemars::schema_for!(Answered))),
-  }
-}
-
-/// The schema of the entry that takes `Ask` and answers lines alone, holding no object.
-pub fn input_schema_of<Ask: JsonSchema>() -> Schemas {
-  Schemas {
-    input: written(schemars::schema_for!(Ask)),
-    output: None,
-  }
-}
-
-/// A schema as its file keeps it.
-fn written<S: serde::Serialize>(schema: S) -> String {
-  let mut text = serde_json::to_string_pretty(&schema).unwrap_or_default();
-
-  text.push('\n');
-  text
-}
-
 /// What an entry is called with: the person it acts for, the service as that person, the arguments the host
 /// already checked against the entry's schema, and the moment a day left out is read from.
 pub struct Calling {
@@ -180,41 +99,8 @@ impl Calling {
   }
 }
 
-/// One entry of the hosted tool, registered beside its answer with `bmo_mail::tool_entry!`.
-pub trait Entry: Send + Sync + 'static {
-  /// The entry's name as its manifest declares it, without the namespace.
-  const NAME: &'static str;
-
-  /// Its schemas, as its folder keeps them beside the manifest.
-  fn schemas(&self) -> Schemas;
-
-  /// What the entry answers, or the English sentence saying why it refused.
-  fn answer(&self, call: Calling) -> impl Future<Output = Result<Answer, String>> + Send;
-}
-
-/// An entry as the dispatcher holds it, whatever its type.
-pub trait Held: Send + Sync {
-  fn name(&self) -> &'static str;
-  fn schemas(&self) -> Schemas;
-  fn answer(&self, call: Calling) -> Pin<Box<dyn Future<Output = Result<Answer, String>> + Send + '_>>;
-}
-
-impl<E: Entry> Held for E {
-  fn name(&self) -> &'static str {
-    E::NAME
-  }
-
-  fn schemas(&self) -> Schemas {
-    E::schemas(self)
-  }
-
-  fn answer(&self, call: Calling) -> Pin<Box<dyn Future<Output = Result<Answer, String>> + Send + '_>> {
-    Box::pin(E::answer(self, call))
-  }
-}
-
 /// One registered entry.
-pub struct Registered(pub &'static dyn Held);
+pub struct Registered(pub &'static dyn Held<Calling>);
 
 inventory::collect!(Registered);
 
@@ -227,28 +113,18 @@ macro_rules! tool_entry {
 }
 
 /// Every entry linked into this binary.
-pub fn entries() -> impl Iterator<Item = &'static dyn Held> {
+pub fn entries() -> impl Iterator<Item = &'static dyn Held<Calling>> {
   inventory::iter::<Registered>.into_iter().map(|entry| entry.0)
 }
 
 /// An entry's full name, as the host and the manifest write it.
 pub fn full_name(name: &str) -> String {
-  format!("{NAMESPACE}/{name}")
+  entry::full_name(NAMESPACE, name)
 }
 
 /// The entry of this tool the host called `full` for, none where it names another.
-pub fn held(full: &str) -> Option<&'static dyn Held> {
-  entries().find(|entry| full_name(entry.name()) == full)
-}
-
-/// A tool result a caller reads as a refusal.
-fn refusal(why: &str) -> Value {
-  json!({ "content": [{ "type": "text", "text": why }], "isError": true })
-}
-
-/// A call this executable could not read an answer out of, which is not the caller's to fix.
-fn failure(why: &str) -> Value {
-  refusal(&format!("ERROR: {why}"))
+pub fn held(full: &str) -> Option<&'static dyn Held<Calling>> {
+  entry::held(entries(), NAMESPACE, full)
 }
 
 /// The mail service's refusal as the caller reads it: its code and sentence, and who may and what next where
@@ -276,16 +152,10 @@ pub fn refused(fault: ClientFailure) -> String {
 
 /// The tool's answer to one call as the host hands it, with `now` the moment a day left out is read from.
 pub async fn answer(input: &str, now: DateTime<Utc>) -> Value {
-  let handed: Handed = match serde_json::from_str(input) {
+  let handed = match entry::handed(input) {
     Ok(handed) => handed,
-    Err(why) => return failure(&format!("the call does not read: {why}")),
+    Err(result) => return result,
   };
-
-  if handed.protocol != PROTOCOL || handed.kind != "call" {
-    return failure(&format!(
-      "this tool answers a protocol {PROTOCOL} call of one of its own entries alone"
-    ));
-  }
 
   let full = handed.entry.unwrap_or_default();
   let Some(entry) = held(&full) else {
@@ -310,12 +180,5 @@ pub async fn answer(input: &str, now: DateTime<Utc>) -> Value {
     now,
   };
 
-  match entry.answer(call).await {
-    Ok(answer) => json!({
-      "content": [{ "type": "text", "text": answer.text }],
-      "isError": false,
-      "structuredContent": answer.structured,
-    }),
-    Err(why) => refusal(&why),
-  }
+  entry::result(entry.answer(call).await)
 }

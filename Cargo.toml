@@ -36,6 +36,10 @@ bmo-app-service = { path = "../../base/app-sdk/crates/service" }
 bmo-app-attach = { path = "../../base/app-sdk/crates/attach" }
 # The road a call to another unit of this machine takes: the socket beside its port where one answers.
 bmo-app-transport = { path = "../../base/app-sdk/crates/transport" }
+# The shared pieces: the harness plugin's MCP server, the API document's parts, the hosted tool.
+bmo-app-mcp = { path = "../../base/app-sdk/crates/mcp" }
+bmo-app-openapi = { path = "../../base/app-sdk/crates/openapi" }
+bmo-app-tool = { path = "../../base/app-sdk/crates/tool" }
 # The console face: the manifest, the bundle's files and their guard, by bmo-ui's console plugin contract.
 bmo-console-face = { path = "../../base/chat/console-face" }
 # Dates: an IMAP internal date, a header's date, a search's day, and a date written in the service's
@@ -85,8 +89,6 @@ receiver-client = { path = "../receiver/crates/receiver-client" }
 regex = "1.13.1"
 # The client's calls, the health command asking the service, and a sender's logo fetched over HTTPS.
 reqwest = { version = "0.13.5", features = ["json", "query", "stream"] }
-# The harness plugin's MCP server.
-rmcp = { version = "3.5.0", default-features = false, features = ["server", "transport-io"] }
 # The JSON Schemas of the bodies, the tools' inputs and outputs and the OpenAPI document.
 schemars = "1.2.3"
 # HTML read for a snippet's words.

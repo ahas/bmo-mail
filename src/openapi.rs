@@ -3,7 +3,8 @@
 //! answer, the events, and the harness plugin's tools from the table the MCP server lists. The repository keeps
 //! it as `docs/openapi.json`.
 
-use schemars::generate::SchemaGenerator;
+use bmo_app_openapi::generator;
+use schemars::generate::{Contract, SchemaGenerator};
 use serde_json::{Map, Value, json};
 
 use crate::announcements::{
@@ -11,7 +12,7 @@ use crate::announcements::{
   MESSAGE_DELETED,
 };
 use crate::http::{Answer, Guard, Operation, routes};
-use crate::mcp::{ENTRY, MCP, PLUGIN, generator, tools};
+use crate::mcp::{ENTRY, MCP, PLUGIN, tools};
 use crate::wire::WireError;
 use crate::writing::send::SEND_CHANGED;
 
@@ -209,7 +210,7 @@ fn operation_of(operation: Operation, generator: &mut SchemaGenerator) -> Value 
 
 /// The OpenAPI document.
 pub fn openapi() -> Value {
-  let mut generator = generator(SCHEMAS);
+  let mut generator = generator(SCHEMAS, Contract::Deserialize);
   let mut paths = Map::new();
   let mut registered: Vec<_> = routes().collect();
 
