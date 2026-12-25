@@ -31,6 +31,7 @@ pub mod secrets;
 pub mod sent_mail;
 pub mod servers;
 pub mod settings;
+pub mod settle;
 pub mod store;
 pub mod tool;
 pub mod watcher;

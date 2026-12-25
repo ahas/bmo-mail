@@ -36,6 +36,8 @@ enum Word {
   /// How a console reaches the service, as one JSON object the testbed's console probe reads; it prints both
   /// credentials, so only the deployment runs it.
   ConsoleReach,
+  /// Brings the deployed settings an earlier release wrote to what this one reads.
+  Settle,
   /// Answers one call of the hosted tool, protocol 1, read on standard input, on standard output.
   Tool,
   /// The nouns this command carries for a host to dispatch, one a line: none.
@@ -75,6 +77,19 @@ async fn main() -> ExitCode {
     return ExitCode::SUCCESS;
   }
 
+  if let Word::Settle = command.word {
+    let settled = bmo_mail::settings::local_file()
+      .map_err(|why| why.to_string())
+      .and_then(|file| bmo_mail::settle::settle(&file));
+    return match settled {
+      Ok(_) => ExitCode::SUCCESS,
+      Err(why) => {
+        eprintln!("bmo-mail: settings: {why}");
+        ExitCode::FAILURE
+      }
+    };
+  }
+
   let settings = match Settings::load() {
     Ok(settings) => settings,
     Err(why) => {
@@ -95,6 +110,7 @@ async fn main() -> ExitCode {
 
       bmo_mail::mcp::serve(MailClient::new(address, token).acting_for(owner)).await
     }
+    Word::Settle => Ok(()),
     Word::ConsoleReach => {
       println!("{}", bmo_mail::console::reach(&settings));
       Ok(())

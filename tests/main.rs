@@ -15,6 +15,7 @@ mod retry;
 mod road;
 mod sent_mail;
 mod servers;
+mod settle;
 mod settings;
 mod support;
 mod tool;

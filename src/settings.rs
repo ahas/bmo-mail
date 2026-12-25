@@ -279,6 +279,11 @@ impl Settings {
   }
 }
 
+/// The deployment's own settings file, in the settings folder.
+pub fn local_file() -> Result<PathBuf, SettingsError> {
+  Ok(folder()?.join(LOCAL_SETTINGS_FILE))
+}
+
 /// The settings folder: the one the environment names, else the folder above the one holding the binary,
 /// a deployment's root; a refusal naming `BMO_MAIL_SETTINGS` where neither is found.
 fn folder() -> Result<PathBuf, SettingsError> {
