@@ -117,7 +117,8 @@
       "thread": "메일 대화",
       "thread_tools": "메일 대화 도구",
       "unread": "안읽은 메일 있음",
-      "label_on_some": "일부 메일에 지정됨"
+      "label_on_some": "일부 메일에 지정됨",
+      "delegation": "메일 서버 하위 조직 위임"
     },
     "error": {
       "account_add_failed": "계정을 추가하지 못했습니다.",
@@ -202,7 +203,9 @@
       "server-mismatch": "계정 종류와 맞지 않는 서버입니다.",
       "locked": "상위 조직에서 잠근 설정이라 변경할 수 없습니다.",
       "forbidden": "권한이 없습니다.",
-      "unknown-secret": "저장된 비밀 정보를 찾을 수 없습니다."
+      "unknown-secret": "저장된 비밀 정보를 찾을 수 없습니다.",
+      "org_read_failed": "메일 서버를 불러오지 못했습니다.",
+      "delegation_failed": "메일 서버를 설정하지 못했습니다."
     },
     "label": {
       "account_address": "메일 주소",
@@ -310,7 +313,15 @@
       "holder_own": "내 서버",
       "holder_platform": "플랫폼",
       "server_accounts": "계정 {n}개",
-      "default_value": "{value} (기본값)"
+      "default_value": "{value} (기본값)",
+      "delegation": "하위 조직",
+      "delegation_default": "기본값 사용",
+      "delegation_inherit": "상위 조직 설정 사용",
+      "delegation_allow": "하위 조직 변경 허용",
+      "delegation_lock": "하위 조직 변경 금지",
+      "locked_platform": "전역 설정으로 정함",
+      "locked_unit": "조직이 정함",
+      "locked_named": "조직이 정함 · {name}"
     },
     "message": {
       "account_remove_warning": "이 계정의 라벨, 필터와 설정도 함께 삭제됩니다. 메일 서버의 메일은 그대로 남습니다.",
@@ -382,7 +393,8 @@
       "signature": "서명",
       "spam_senders": "스팸 발신자",
       "server_add": "서버 추가",
-      "server_edit": "서버 편집"
+      "server_edit": "서버 편집",
+      "org_servers": "메일 서버"
     }
   }
 }

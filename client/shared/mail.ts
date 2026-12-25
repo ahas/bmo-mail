@@ -11,6 +11,7 @@ export type MailAccountKind = Schemas["AccountKind"];
 export type NewMailAccount = Schemas["NewAccount"];
 export type MailAuthorization = Schemas["Authorization"];
 export type MailServer = Schemas["Server"];
+export type MailLink = Schemas["LinkView"];
 export type NewMailServer = Schemas["NewServer"];
 export type MailServerPatch = Schemas["ServerPatch"];
 export type MailServerTest = Schemas["ServerTest"];

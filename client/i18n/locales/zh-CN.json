@@ -117,7 +117,8 @@
       "thread": "邮件会话",
       "thread_tools": "邮件会话工具",
       "unread": "有未读邮件",
-      "label_on_some": "已应用于部分邮件"
+      "label_on_some": "已应用于部分邮件",
+      "delegation": "邮件服务器下级组织委托"
     },
     "error": {
       "account_add_failed": "无法添加账户。",
@@ -202,7 +203,9 @@
       "server-mismatch": "该服务器与账户类型不符。",
       "locked": "上级组织已锁定，无法更改。",
       "forbidden": "没有权限。",
-      "unknown-secret": "找不到已保存的密钥。"
+      "unknown-secret": "找不到已保存的密钥。",
+      "org_read_failed": "无法加载邮件服务器。",
+      "delegation_failed": "无法设置邮件服务器。"
     },
     "label": {
       "account_address": "邮箱地址",
@@ -310,7 +313,15 @@
       "holder_own": "我的服务器",
       "holder_platform": "平台",
       "server_accounts": "{n} 个账户",
-      "default_value": "{value}(默认)"
+      "default_value": "{value}(默认)",
+      "delegation": "下级组织",
+      "delegation_default": "使用默认值",
+      "delegation_inherit": "使用上级设置",
+      "delegation_allow": "允许下级组织更改",
+      "delegation_lock": "禁止下级组织更改",
+      "locked_platform": "由全局设置设定",
+      "locked_unit": "由组织设定",
+      "locked_named": "由组织设定 · {name}"
     },
     "message": {
       "account_remove_warning": "此账户的标签、过滤器和设置也会一并删除。邮件服务器上的邮件会保留。",
@@ -382,7 +393,8 @@
       "signature": "签名",
       "spam_senders": "垃圾邮件发件人",
       "server_add": "添加服务器",
-      "server_edit": "编辑服务器"
+      "server_edit": "编辑服务器",
+      "org_servers": "邮件服务器"
     }
   }
 }

@@ -477,6 +477,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/links/{link}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A link's servers, and how the link stands to the owner on the delegation chain. */
+        get: operations["readLinksByLink"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/links/{link}/delegation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Write what the units below a link may do with its servers. */
+        put: operations["writeLinksDelegation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/links/{link}/server-tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test a connection to a server of a link the owner may write. */
+        post: operations["createLinksServerTests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/links/{link}/servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keep a server of a link the owner may write; the path names the link. */
+        post: operations["createLinksServers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/links/{link}/servers/{serverId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a link's server no account stands on. */
+        delete: operations["deleteLinksServersByServerId"];
+        options?: never;
+        head?: never;
+        /** Change a link's server; its protocol stays. */
+        patch: operations["changeLinksServersByServerId"];
+        trace?: never;
+    };
     "/org-units/{unit}": {
         parameters: {
             query?: never;
@@ -1253,50 +1339,60 @@ export interface components {
             reason?: string | null;
             version: string;
         };
-        /** @description What a unit's removal counts and takes. */
-        UnitHeld: {
-            /**
-             * Format: int64
-             * @description The servers the unit's link holds that no account stands on.
-             */
-            servers: number;
-            /**
-             * Format: int64
-             * @description The servers the unit's link holds that an account still stands on, which stay.
-             */
-            "servers-in-use": number;
+        /** @description A link of the delegation chain as the organisation's mail servers tab reads it. */
+        LinkView: {
+            /** @description What the units below may do with the link's servers. */
+            delegation?: string | null;
+            /** @description Whether the reader may change the link's servers now. */
+            writable: boolean;
+            /** @description The link above whose lock holds this one, where one does. */
+            lockedBy?: string | null;
+            /** @description The name of that unit, where it is one and can be read. */
+            lockerName?: string | null;
+            servers: components["schemas"]["Server"][];
         };
-        /** @description The platform's outgoing servers. */
-        OutgoingServers: {
-            items: components["schemas"]["OutgoingServer"][];
-        };
-        /** @description One of the platform's outgoing servers, as the account service chooses the system mail's. */
-        OutgoingServer: {
+        /** @description A mail server accounts are reached through (`docs/api.md`, 「Servers」). */
+        Server: {
             /** Format: int64 */
             id: number;
+            protocol: components["schemas"]["Protocol"];
+            direction: components["schemas"]["Direction"];
             name: string;
             host: string;
             /** Format: uint16 */
             port: number;
             security: components["schemas"]["Security"];
+            /** @description The name its certificate is checked against; null for the host. */
+            tlsName?: string | null;
             auth: components["schemas"]["ServerAuth"];
+            holder: components["schemas"]["ServerHolder"];
+            /** @description Whether the owner may change and remove it now. */
+            mayChange: boolean;
+            /**
+             * Format: int64
+             * @description How many accounts stand on it, every owner's together.
+             */
+            accountCount: number;
         };
+        /**
+         * @description Whether a server is read from or handed mail.
+         * @enum {string}
+         */
+        Direction: "incoming" | "outgoing";
         /** @description How a connection to a server is secured. */
         Security: "tls" | "starttls" | "none";
         /** @description How a server is signed in to. */
         ServerAuth: "password" | "none";
-        /** @description What an owner's removal counts and takes (`docs/api.md`, 「Removing an owner」). */
-        OwnerHeld: {
-            /**
-             * Format: int64
-             * @description The owner's mail accounts.
-             */
-            accounts: number;
-            /**
-             * Format: int64
-             * @description The owner's own servers.
-             */
-            servers: number;
+        /** @description Who holds a server. */
+        ServerHolder: {
+            /** @description `own` for the owner's own, else the delegation chain's link: `platform` or `unit:<id>`. */
+            link: string;
+            /** @description The company's or unit's name; null for the others. */
+            name?: string | null;
+        };
+        /** @description What the units below a link may do with its servers, to be written. */
+        NewDelegation: {
+            delegation: string;
         };
         /** @description What a connection test came to. */
         ServerTest: {
@@ -1322,47 +1418,6 @@ export interface components {
             tlsName?: string | null;
             login?: string | null;
             password?: string | null;
-        };
-        /**
-         * @description Whether a server is read from or handed mail.
-         * @enum {string}
-         */
-        Direction: "incoming" | "outgoing";
-        /** @description A page of a list. */
-        ServerPage: {
-            items: components["schemas"]["Server"][];
-            /** @description Whether anything stands past the last item. */
-            more: boolean;
-        };
-        /** @description A mail server accounts are reached through (`docs/api.md`, 「Servers」). */
-        Server: {
-            /** Format: int64 */
-            id: number;
-            protocol: components["schemas"]["Protocol"];
-            direction: components["schemas"]["Direction"];
-            name: string;
-            host: string;
-            /** Format: uint16 */
-            port: number;
-            security: components["schemas"]["Security"];
-            /** @description The name its certificate is checked against; null for the host. */
-            tlsName?: string | null;
-            auth: components["schemas"]["ServerAuth"];
-            holder: components["schemas"]["ServerHolder"];
-            /** @description Whether the owner may change and remove it now. */
-            mayChange: boolean;
-            /**
-             * Format: int64
-             * @description How many accounts stand on it, every owner's together.
-             */
-            accountCount: number;
-        };
-        /** @description Who holds a server. */
-        ServerHolder: {
-            /** @description `own` for the owner's own, else the delegation chain's link: `platform` or `unit:<id>`. */
-            link: string;
-            /** @description The company's or unit's name; null for the others. */
-            name?: string | null;
         };
         /** @description A server to keep. */
         NewServer: {
@@ -1396,6 +1451,53 @@ export interface components {
             /** @description An empty one checks the certificate against the host. */
             tlsName?: string | null;
             auth?: components["schemas"]["ServerAuth"] | null;
+        };
+        /** @description What a unit's removal counts and takes. */
+        UnitHeld: {
+            /**
+             * Format: int64
+             * @description The servers the unit's link holds that no account stands on.
+             */
+            servers: number;
+            /**
+             * Format: int64
+             * @description The servers the unit's link holds that an account still stands on, which stay.
+             */
+            "servers-in-use": number;
+        };
+        /** @description The platform's outgoing servers. */
+        OutgoingServers: {
+            items: components["schemas"]["OutgoingServer"][];
+        };
+        /** @description One of the platform's outgoing servers, as the account service chooses the system mail's. */
+        OutgoingServer: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            host: string;
+            /** Format: uint16 */
+            port: number;
+            security: components["schemas"]["Security"];
+            auth: components["schemas"]["ServerAuth"];
+        };
+        /** @description What an owner's removal counts and takes (`docs/api.md`, 「Removing an owner」). */
+        OwnerHeld: {
+            /**
+             * Format: int64
+             * @description The owner's mail accounts.
+             */
+            accounts: number;
+            /**
+             * Format: int64
+             * @description The owner's own servers.
+             */
+            servers: number;
+        };
+        /** @description A page of a list. */
+        ServerPage: {
+            items: components["schemas"]["Server"][];
+            /** @description Whether anything stands past the last item. */
+            more: boolean;
         };
         /** @description Unread counts across the accounts. */
         Summary: {
@@ -2716,6 +2818,184 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    readLinksByLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
+                "Owner-Key": string;
+            };
+            path: {
+                /** @description The chain's link, `platform` or `unit:<id>`. */
+                link: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A link's servers, and how the link stands to the owner on the delegation chain. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkView"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    writeLinksDelegation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
+                "Owner-Key": string;
+            };
+            path: {
+                /** @description The chain's link, `platform` or `unit:<id>`. */
+                link: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDelegation"];
+            };
+        };
+        responses: {
+            /** @description Write what the units below a link may do with its servers. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createLinksServerTests: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
+                "Owner-Key": string;
+            };
+            path: {
+                /** @description The chain's link, `platform` or `unit:<id>`. */
+                link: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewServerTest"];
+            };
+        };
+        responses: {
+            /** @description Test a connection to a server of a link the owner may write. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerTest"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createLinksServers: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
+                "Owner-Key": string;
+            };
+            path: {
+                /** @description The chain's link, `platform` or `unit:<id>`. */
+                link: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewServer"];
+            };
+        };
+        responses: {
+            /** @description Keep a server of a link the owner may write; the path names the link. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Server"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteLinksServersByServerId: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
+                "Owner-Key": string;
+            };
+            path: {
+                /** @description The chain's link, `platform` or `unit:<id>`. */
+                link: string;
+                /** @description The server's id. */
+                serverId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Remove a link's server no account stands on. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    changeLinksServersByServerId: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them. */
+                "Owner-Key": string;
+            };
+            path: {
+                /** @description The chain's link, `platform` or `unit:<id>`. */
+                link: string;
+                /** @description The server's id. */
+                serverId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerPatch"];
+            };
+        };
+        responses: {
+            /** @description Change a link's server; its protocol stays. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Server"];
                 };
             };
             default: components["responses"]["Error"];

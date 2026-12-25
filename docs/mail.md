@@ -850,12 +850,16 @@ submission server, with its drafts kept in the store.
     name, its host and port, its security and who holds it — the company or unit by its name, the platform, or
     the owner — and how many accounts stand on it. The owner's own carry an edit and a remove, a removal asking
     first and refused while an account stands on it; an organisation's and the platform's are read here and
-    changed on the console's organisation screen (bmo-web's `docs/web.md`, 「메일 서버」). The tab's add opens
+    changed on the console's organisation
+    screen, in the tab the bundle offers there (「The organisation tab」). The tab's add opens
     the form.
   - **The server form** asks the protocol, the name, the host, the port (the protocol's usual one for the
     security chosen, written in as the placeholder), the security, the certificate name where the security is
     not `none` and the sign-in where the protocol is `smtp`. A connection test at its foot tests the server as the
     form holds it, without keeping it, and says beside it whether the server was reached; the save keeps it.
+- **The organisation tab** is the bundle's panel `mail-servers`, drawn on the console's organisation screen for
+  the platform or a unit: what the units below may do with the link's servers, the link's servers with their edit
+  and remove, and the server form for a new one. It calls the routes of `docs/api.md`, 「Links」, alone.
 - **The settings** — signature, images, read receipts, filters, labels, spam senders — are one modal
   with a section each, opened from the mail nav; on a phone it is a bottom drawer. Signature, images
   and read receipts are a form, saved together by the one save at the foot, and closing with changes

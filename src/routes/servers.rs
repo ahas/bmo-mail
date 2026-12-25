@@ -28,7 +28,7 @@ const SERVER: (&str, &str) = ("serverId", "The server's id.");
 const OWN_LINK: &str = "own";
 
 /// A server as an answer carries it, with who holds it and whether the owner may change it.
-async fn member(
+pub(super) async fn member(
   standing: &Standing,
   server: &MailServer,
   holder: ServerHolder,
@@ -145,7 +145,7 @@ async fn standing_to(
 }
 
 /// The kept server the path names, as the owner may read it, and whether they may change it.
-async fn named_server(call: &mut Call) -> Result<(String, MailServer, bool), Refused> {
+pub(super) async fn named_server(call: &mut Call) -> Result<(String, MailServer, bool), Refused> {
   let owner = call.owner()?;
   let id: i64 = call
     .key("serverId")
@@ -261,57 +261,62 @@ impl Route for CreateServer {
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let owner = call.owner()?;
     let new: NewServer = call.body().await?;
-    let standing = call.standing();
-    let draft = ServerDraft::checked(
-      new.protocol,
-      ServerFields {
-        name: new.name,
-        host: Some(new.host),
-        port: new.port,
-        security: new.security,
-        tls_name: new.tls_name,
-        auth: new.auth,
-      },
-    )
-    .map_err(MailFault::from)?;
-    let holder = match new.link.as_deref() {
-      None => own_holder(&owner),
-      Some(link) => {
-        chain_link(link).ok_or_else(|| Refused::bad_request("a link is platform or unit:<id>"))?
-      }
-    };
-    let mut transaction = standing.servers.pool().begin().await.map_err(MailFault::from)?;
-    let id = keep(&mut transaction, &holder, &draft).await?;
-    let ids = ids_held(&mut transaction, &holder).await?;
-    let own = new.link.is_none();
 
-    write_link(standing, &holder, &owner, &ids).await?;
-
-    if own {
-      standing.relations.own(&owner, &server_object(id)).await?;
-      related(&mut transaction, id, &owner).await?;
-    }
-
-    if let Err(why) = transaction.commit().await {
-      if own {
-        let _ = standing.relations.forget(&server_object(id)).await;
-      }
-
-      return Err(MailFault::from(why).into());
-    }
-
-    let server = standing
-      .servers
-      .get(id)
-      .await?
-      .ok_or_else(|| Refused::failed("the kept server could not be read"))?;
-    let holder = holder_of(&server, &[]);
-
-    Ok(answer(StatusCode::CREATED, &member(standing, &server, holder, true).await?))
+    create(call.standing(), &owner, new).await
   }
 }
 
 crate::route!(CreateServer);
+
+/// Keeps a new server, a link's where `new` names one, and answers it.
+pub(super) async fn create(standing: &Standing, owner: &str, new: NewServer) -> Result<Response, Refused> {
+  let draft = ServerDraft::checked(
+    new.protocol,
+    ServerFields {
+      name: new.name,
+      host: Some(new.host),
+      port: new.port,
+      security: new.security,
+      tls_name: new.tls_name,
+      auth: new.auth,
+    },
+  )
+  .map_err(MailFault::from)?;
+  let holder = match new.link.as_deref() {
+    None => own_holder(owner),
+    Some(link) => {
+      chain_link(link).ok_or_else(|| Refused::bad_request("a link is platform or unit:<id>"))?
+    }
+  };
+  let mut transaction = standing.servers.pool().begin().await.map_err(MailFault::from)?;
+  let id = keep(&mut transaction, &holder, &draft).await?;
+  let ids = ids_held(&mut transaction, &holder).await?;
+  let own = new.link.is_none();
+
+  write_link(standing, &holder, owner, &ids).await?;
+
+  if own {
+    standing.relations.own(owner, &server_object(id)).await?;
+    related(&mut transaction, id, owner).await?;
+  }
+
+  if let Err(why) = transaction.commit().await {
+    if own {
+      let _ = standing.relations.forget(&server_object(id)).await;
+    }
+
+    return Err(MailFault::from(why).into());
+  }
+
+  let server = standing
+    .servers
+    .get(id)
+    .await?
+    .ok_or_else(|| Refused::failed("the kept server could not be read"))?;
+  let holder = holder_of(&server, &[]);
+
+  Ok(answer(StatusCode::CREATED, &member(standing, &server, holder, true).await?))
+}
 
 /// `GET /servers/{serverId}`.
 pub struct ReadServer;
@@ -365,55 +370,65 @@ impl Route for ChangeServer {
     let patch: ServerPatch = call.body().await?;
     let (owner, server, may_change) = named_server(&mut call).await?;
 
-    if !may_change {
-      return Err(may_not(&server, "change"));
-    }
-
-    let mut fields = server.draft.fields();
-
-    if patch.name.is_some() {
-      fields.name = patch.name;
-    }
-    if patch.host.is_some() {
-      fields.host = patch.host;
-    }
-    if patch.port.is_some() {
-      fields.port = patch.port;
-    }
-    if patch.security.is_some() {
-      fields.security = patch.security;
-    }
-    if patch.tls_name.is_some() {
-      fields.tls_name = patch.tls_name;
-    }
-    if patch.auth.is_some() {
-      fields.auth = patch.auth;
-    }
-
-    let draft = ServerDraft::checked(server.protocol(), fields).map_err(MailFault::from)?;
-    let standing = call.standing();
-    let mut transaction = standing.servers.pool().begin().await.map_err(MailFault::from)?;
-
-    change(&mut transaction, server.id, &draft).await?;
-
-    let ids = ids_held(&mut transaction, &server.holder).await?;
-
-    write_link(standing, &server.holder, &owner, &ids).await?;
-    transaction.commit().await.map_err(MailFault::from)?;
-    standing.accounts.touch();
-
-    let changed = standing
-      .servers
-      .get(server.id)
-      .await?
-      .ok_or_else(|| Refused::not_found("no server has that id"))?;
-    let holder = holder_of(&changed, &[]);
-
-    Ok(answer(StatusCode::OK, &member(standing, &changed, holder, true).await?))
+    change_named(call.standing(), &owner, &server, may_change, patch).await
   }
 }
 
 crate::route!(ChangeServer);
+
+/// Changes a kept server the owner may change, and answers it.
+pub(super) async fn change_named(
+  standing: &Standing,
+  owner: &str,
+  server: &MailServer,
+  may_change: bool,
+  patch: ServerPatch,
+) -> Result<Response, Refused> {
+  if !may_change {
+    return Err(may_not(server, "change"));
+  }
+
+  let mut fields = server.draft.fields();
+
+  if patch.name.is_some() {
+    fields.name = patch.name;
+  }
+  if patch.host.is_some() {
+    fields.host = patch.host;
+  }
+  if patch.port.is_some() {
+    fields.port = patch.port;
+  }
+  if patch.security.is_some() {
+    fields.security = patch.security;
+  }
+  if patch.tls_name.is_some() {
+    fields.tls_name = patch.tls_name;
+  }
+  if patch.auth.is_some() {
+    fields.auth = patch.auth;
+  }
+
+  let draft = ServerDraft::checked(server.protocol(), fields).map_err(MailFault::from)?;
+  let mut transaction = standing.servers.pool().begin().await.map_err(MailFault::from)?;
+
+  change(&mut transaction, server.id, &draft).await?;
+
+  let ids = ids_held(&mut transaction, &server.holder).await?;
+
+  write_link(standing, &server.holder, owner, &ids).await?;
+  transaction.commit().await.map_err(MailFault::from)?;
+  standing.accounts.touch();
+
+  let changed = standing
+    .servers
+    .get(server.id)
+    .await?
+    .ok_or_else(|| Refused::not_found("no server has that id"))?;
+  let holder = holder_of(&changed, &[]);
+
+  Ok(answer(StatusCode::OK, &member(standing, &changed, holder, true).await?))
+}
 
 /// `DELETE /servers/{serverId}`: refused while an account stands on it.
 pub struct DeleteServer;
@@ -437,34 +452,43 @@ impl Route for DeleteServer {
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let (owner, server, may_change) = named_server(&mut call).await?;
 
-    if !may_change {
-      return Err(may_not(&server, "remove"));
-    }
-
-    let standing = call.standing();
-    let mut transaction = standing.servers.pool().begin().await.map_err(MailFault::from)?;
-
-    if account_count(&mut transaction, server.id).await? > 0 {
-      return Err(Refused::new(StatusCode::CONFLICT, "server-in-use", "an account stands on the server"));
-    }
-
-    remove(&mut transaction, server.id).await?;
-
-    let ids = ids_held(&mut transaction, &server.holder).await?;
-
-    write_link(standing, &server.holder, &owner, &ids).await?;
-
-    if server.owner().is_some() {
-      standing.relations.forget(&server_object(server.id)).await?;
-    }
-
-    transaction.commit().await.map_err(MailFault::from)?;
-
-    Ok(nothing())
+    remove_named(call.standing(), &owner, &server, may_change).await
   }
 }
 
 crate::route!(DeleteServer);
+
+/// Removes a kept server the owner may change and no account stands on.
+pub(super) async fn remove_named(
+  standing: &Standing,
+  owner: &str,
+  server: &MailServer,
+  may_change: bool,
+) -> Result<Response, Refused> {
+  if !may_change {
+    return Err(may_not(server, "remove"));
+  }
+
+  let mut transaction = standing.servers.pool().begin().await.map_err(MailFault::from)?;
+
+  if account_count(&mut transaction, server.id).await? > 0 {
+    return Err(Refused::new(StatusCode::CONFLICT, "server-in-use", "an account stands on the server"));
+  }
+
+  remove(&mut transaction, server.id).await?;
+
+  let ids = ids_held(&mut transaction, &server.holder).await?;
+
+  write_link(standing, &server.holder, owner, &ids).await?;
+
+  if server.owner().is_some() {
+    standing.relations.forget(&server_object(server.id)).await?;
+  }
+
+  transaction.commit().await.map_err(MailFault::from)?;
+
+  Ok(nothing())
+}
 
 /// `POST /server-tests`: a connection test of a kept server or of a form's fields; nothing is kept.
 pub struct CreateServerTest;
@@ -488,55 +512,64 @@ impl Route for CreateServerTest {
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let owner = call.owner()?;
     let asked: NewServerTest = call.body().await?;
-    let standing = call.standing();
-    let draft = match asked.server_id {
-      Some(id) => {
-        let server = standing
-          .servers
-          .get(id)
-          .await?
-          .ok_or_else(|| Refused::not_found("no server has that id"))?;
 
-        standing_to(standing, &owner, &server)
-          .await?
-          .ok_or_else(|| Refused::not_found("no server has that id"))?;
-        server.draft
-      }
-      None => {
-        let protocol = asked
-          .protocol
-          .ok_or_else(|| Refused::bad_request("a test names a server or its protocol"))?;
-
-        ServerDraft::checked(
-          protocol,
-          ServerFields {
-            host: asked.host,
-            port: asked.port,
-            security: asked.security,
-            tls_name: asked.tls_name,
-            ..ServerFields::default()
-          },
-        )
-        .map_err(MailFault::from)?
-      }
-    };
-    let login = match (asked.login, asked.password) {
-      (Some(login), Some(password)) if !login.trim().is_empty() && !password.is_empty() => {
-        Some(MailAccount {
-          address: login.trim().to_owned(),
-          login: login.trim().to_owned(),
-          password,
-        })
-      }
-      _ => None,
-    };
-    let tested = probe::test(draft.protocol, &draft.endpoint(), login.as_ref()).await;
-
-    Ok(answer(StatusCode::OK, &tested))
+    test(call.standing(), &owner, asked).await
   }
 }
 
 crate::route!(CreateServerTest);
+
+/// Tests a connection to a kept server the owner may read, or to a form's fields.
+pub(super) async fn test(
+  standing: &Standing,
+  owner: &str,
+  asked: NewServerTest,
+) -> Result<Response, Refused> {
+  let draft = match asked.server_id {
+    Some(id) => {
+      let server = standing
+        .servers
+        .get(id)
+        .await?
+        .ok_or_else(|| Refused::not_found("no server has that id"))?;
+
+      standing_to(standing, owner, &server)
+        .await?
+        .ok_or_else(|| Refused::not_found("no server has that id"))?;
+      server.draft
+    }
+    None => {
+      let protocol = asked
+        .protocol
+        .ok_or_else(|| Refused::bad_request("a test names a server or its protocol"))?;
+
+      ServerDraft::checked(
+        protocol,
+        ServerFields {
+          host: asked.host,
+          port: asked.port,
+          security: asked.security,
+          tls_name: asked.tls_name,
+          ..ServerFields::default()
+        },
+      )
+      .map_err(MailFault::from)?
+    }
+  };
+  let login = match (asked.login, asked.password) {
+    (Some(login), Some(password)) if !login.trim().is_empty() && !password.is_empty() => {
+      Some(MailAccount {
+        address: login.trim().to_owned(),
+        login: login.trim().to_owned(),
+        password,
+      })
+    }
+    _ => None,
+  };
+  let tested = probe::test(draft.protocol, &draft.endpoint(), login.as_ref()).await;
+
+  Ok(answer(StatusCode::OK, &tested))
+}
 
 /// The platform's outgoing servers, as the account service chooses the system mail's.
 pub async fn platform_outgoing(standing: &Standing) -> Result<OutgoingServers, MailFault> {

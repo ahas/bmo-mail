@@ -69,6 +69,8 @@ const props = defineProps<{
   server: MailServer | null;
   // The protocols a new server may speak, the first chosen as the form opens.
   protocols: readonly ServerProtocol[];
+  // The link of the organisation's chain the server is kept at; none for the owner's own.
+  link?: string;
 }>();
 
 const emit = defineEmits<{
@@ -167,7 +169,7 @@ async function test(): Promise<void> {
       port: chosenPort(),
       security: security.value,
       ...(security.value === "none" || tlsName.value.trim() === "" ? {} : { tlsName: tlsName.value.trim() }),
-    });
+    }, props.link);
   } catch (error) {
     failure.value = mailFailure(t, error, t("mail.error.server_test_failed"));
   } finally {
@@ -193,8 +195,8 @@ async function save(): Promise<void> {
   try {
     const kept =
       props.server === null
-        ? await addMailServer({ protocol: protocol.value, ...fields, tlsName: fields.tlsName === "" ? null : fields.tlsName })
-        : await changeMailServer(props.server.id, fields);
+        ? await addMailServer({ protocol: protocol.value, ...fields, tlsName: fields.tlsName === "" ? null : fields.tlsName }, props.link)
+        : await changeMailServer(props.server.id, fields, props.link);
 
     open.value = false;
     emit("saved", kept);

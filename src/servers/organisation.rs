@@ -54,6 +54,15 @@ pub struct Offering {
   pub name: Option<String>,
 }
 
+/// How a link of the chain stands to the person reading it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkStanding {
+  pub delegation: Option<String>,
+  pub writable: bool,
+  pub locked_by: Option<String>,
+  pub locker_name: Option<String>,
+}
+
 /// The account service as the servers ask it, where the settings name one, and the chain last asked with the token
 /// its file held then.
 pub struct Organisation {
@@ -105,6 +114,7 @@ fn refused(answered: &Answered, link: &str) -> MailFault {
         .into()
     }
     404 => Refused::not_found(sentence(answered, "the link does not stand")).into(),
+    400 => Refused::bad_request(sentence(answered, "the account service did not take the value")).into(),
     status => unanswered(format!("{NAME} answered {status}")),
   }
 }
@@ -290,13 +300,59 @@ impl Organisation {
     Ok(units.chain(platform).collect())
   }
 
-  /// Whether the owner may change a link's servers now; a refusal where they may not read its entry.
-  pub async fn writable(&self, link: &str, owner: &str) -> Result<bool, MailFault> {
+  /// A link's entry as the owner reads it; a refusal where they may not.
+  async fn entry(&self, link: &str, owner: &str) -> Result<Value, MailFault> {
     let chain = self.named_chain()?;
     let person = person(owner).ok_or_else(|| no_person(link))?;
     let entry = asked(&chain, link, |chain| async move { chain.entry(KIND, link, person).await }).await?;
 
-    Ok(entry.body["writable"].as_bool().unwrap_or(false))
+    Ok(entry.body)
+  }
+
+  /// Whether the owner may change a link's servers now; a refusal where they may not read its entry.
+  pub async fn writable(&self, link: &str, owner: &str) -> Result<bool, MailFault> {
+    Ok(self.entry(link, owner).await?["writable"].as_bool().unwrap_or(false))
+  }
+
+  /// How a link stands to the owner: what the units below may do with it, whether the owner may change it now, and
+  /// the link above whose lock holds it, with that unit's name where it can be read.
+  pub async fn standing_of(&self, link: &str, owner: &str) -> Result<LinkStanding, MailFault> {
+    let entry = self.entry(link, owner).await?;
+    let locked_by = entry["lockedBy"].as_str().map(str::to_owned);
+    let locker_name = match locked_by.as_deref().and_then(|lock| lock.strip_prefix("unit:")) {
+      Some(unit) => self.unit_name(unit, owner).await?,
+      None => None,
+    };
+
+    Ok(LinkStanding {
+      delegation: entry["delegation"].as_str().map(str::to_owned),
+      writable: entry["writable"].as_bool().unwrap_or(false),
+      locked_by,
+      locker_name,
+    })
+  }
+
+  /// A unit's name; none where the account service does not answer it to the owner.
+  async fn unit_name(&self, unit: &str, owner: &str) -> Result<Option<String>, MailFault> {
+    let chain = self.named_chain()?;
+    let person = person(owner);
+    let path = &format!("/units/{unit}");
+    let read = |chain: Chain| async move { chain.read(path, person).await };
+    let answered = either(&chain, turned_away, read).await.map_err(unanswered)?;
+
+    Ok(answered.ok().then(|| answered.body["name"].as_str().map(str::to_owned)).flatten())
+  }
+
+  /// Writes what the units below a link may do with its servers, in the owner's name.
+  pub async fn delegate(&self, link: &str, owner: &str, delegation: &str) -> Result<(), MailFault> {
+    let chain = self.named_chain()?;
+    let person = person(owner).ok_or_else(|| no_person(link))?;
+
+    asked(&chain, link, |chain| async move {
+      chain.write_delegation(KIND, link, person, delegation).await
+    })
+    .await
+    .map(drop)
   }
 
   /// Writes the list of a link's servers in the owner's name.

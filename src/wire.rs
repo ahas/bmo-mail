@@ -237,6 +237,28 @@ pub struct ServerQuery {
   pub link: Option<String>,
 }
 
+/// A link of the delegation chain as the organisation's mail servers tab reads it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkView {
+  /// What the units below may do with the link's servers.
+  pub delegation: Option<String>,
+  /// Whether the reader may change the link's servers now.
+  pub writable: bool,
+  /// The link above whose lock holds this one, where one does.
+  pub locked_by: Option<String>,
+  /// The name of that unit, where it is one and can be read.
+  pub locker_name: Option<String>,
+  pub servers: Vec<Server>,
+}
+
+/// What the units below a link may do with its servers, to be written.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NewDelegation {
+  pub delegation: String,
+}
+
 /// A server to keep.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

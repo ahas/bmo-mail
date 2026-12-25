@@ -29,7 +29,8 @@ test_setup = ["cd client && bun install --frozen-lockfile"]
 name = { en = "Mail" }
 icon = "i-material-symbols-mail-outline"
 removal = "/owners"
-section = { id = "mail", default = "read" }
+# The organisation tab's own routes ask no section: the delegation chain judges who reads and writes a link.
+section = { id = "mail", default = "read", open = ["/links"] }
 
 [[attach.fills]]
 slot = "web/mail"
@@ -97,16 +98,6 @@ token = "{{token.receiver.service}}"
 address = "{{value.web.address}}"
 token = "{{token.web.server}}"
 """
-
-[[line]]
-file = "env/web-console.env"
-key = "MAIL_ADDRESS"
-value = "http://127.0.0.1:{{port.mail.server}}"
-
-[[line]]
-file = "env/web-console.env"
-key = "MAIL_TOKEN"
-value = "{{token.mail.console}}"
 
 # The service's standing line in every agent's brain, held by its holder: when to reach for it.
 [[memory]]

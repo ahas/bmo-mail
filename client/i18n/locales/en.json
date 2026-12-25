@@ -117,7 +117,8 @@
       "thread": "Conversation",
       "thread_tools": "Conversation tools",
       "unread": "Has unread mail",
-      "label_on_some": "Applied to some messages"
+      "label_on_some": "Applied to some messages",
+      "delegation": "Mail servers delegation to sub-organizations"
     },
     "error": {
       "account_add_failed": "Couldn't add the account.",
@@ -202,7 +203,9 @@
       "server-mismatch": "That server doesn't match the account type.",
       "locked": "A unit above has locked this, so it can't be changed.",
       "forbidden": "You don't have permission.",
-      "unknown-secret": "The saved secret wasn't found."
+      "unknown-secret": "The saved secret wasn't found.",
+      "org_read_failed": "Couldn't load the mail servers.",
+      "delegation_failed": "Couldn't set the mail servers."
     },
     "label": {
       "account_address": "Email address",
@@ -310,7 +313,15 @@
       "holder_own": "Mine",
       "holder_platform": "Platform",
       "server_accounts": "{n} accounts",
-      "default_value": "{value} (default)"
+      "default_value": "{value} (default)",
+      "delegation": "Sub-organizations",
+      "delegation_default": "Use default",
+      "delegation_inherit": "Use parent setting",
+      "delegation_allow": "Sub-organizations may change",
+      "delegation_lock": "Sub-organizations may not change",
+      "locked_platform": "Set by the global settings",
+      "locked_unit": "Set by the organization",
+      "locked_named": "Set by the organization · {name}"
     },
     "message": {
       "account_remove_warning": "This account's labels, filters and settings will be removed too. Mail on the mail server stays as it is.",
@@ -382,7 +393,8 @@
       "signature": "Signature",
       "spam_senders": "Spam senders",
       "server_add": "Add server",
-      "server_edit": "Edit server"
+      "server_edit": "Edit server",
+      "org_servers": "Mail servers"
     }
   }
 }

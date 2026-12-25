@@ -7,6 +7,7 @@ pub mod downloads;
 pub mod filters;
 pub mod folders;
 pub mod labels;
+pub mod links;
 pub mod messages;
 pub mod removal;
 pub mod requests;

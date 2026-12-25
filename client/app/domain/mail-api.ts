@@ -17,6 +17,7 @@ import type {
   MailMessagePatch,
   MailRule,
   MailSend,
+  MailLink,
   MailServer,
   MailServerPatch,
   MailServerTest,
@@ -87,20 +88,34 @@ export async function mailServers(): Promise<MailServer[]> {
   return (await $fetch<Page<MailServer>>(mailAddress("/servers"))).items;
 }
 
-export function addMailServer(server: NewMailServer): Promise<MailServer> {
-  return $fetch<MailServer>(mailAddress("/servers"), { method: "POST", body: server });
+export function addMailServer(server: NewMailServer, link?: string): Promise<MailServer> {
+  return $fetch<MailServer>(mailAddress(`${linkPath(link)}/servers`), { method: "POST", body: server });
 }
 
-export function changeMailServer(id: number, patch: MailServerPatch): Promise<MailServer> {
-  return $fetch<MailServer>(mailAddress(`/servers/${id}`), { method: "PATCH", body: patch });
+export function changeMailServer(id: number, patch: MailServerPatch, link?: string): Promise<MailServer> {
+  return $fetch<MailServer>(mailAddress(`${linkPath(link)}/servers/${id}`), { method: "PATCH", body: patch });
 }
 
-export async function removeMailServer(id: number): Promise<void> {
-  await $fetch(mailAddress(`/servers/${id}`), { method: "DELETE" });
+export async function removeMailServer(id: number, link?: string): Promise<void> {
+  await $fetch(mailAddress(`${linkPath(link)}/servers/${id}`), { method: "DELETE" });
 }
 
-export function testMailServer(test: NewMailServerTest): Promise<MailServerTest> {
-  return $fetch<MailServerTest>(mailAddress("/server-tests"), { method: "POST", body: test });
+export function testMailServer(test: NewMailServerTest, link?: string): Promise<MailServerTest> {
+  return $fetch<MailServerTest>(mailAddress(`${linkPath(link)}/server-tests`), { method: "POST", body: test });
+}
+
+// A link's servers stand under its own routes; the owner's own have none.
+function linkPath(link: string | undefined): string {
+  return link === undefined ? "" : `/links/${segment(link)}`;
+}
+
+// A link of the organisation's chain as its mail servers tab reads and writes it (docs/api.md, 「Links」).
+export function mailLink(link: string): Promise<MailLink> {
+  return $fetch<MailLink>(mailAddress(linkPath(link)));
+}
+
+export async function delegateMailLink(link: string, delegation: string): Promise<void> {
+  await $fetch(mailAddress(`${linkPath(link)}/delegation`), { method: "PUT", body: { delegation } });
 }
 
 // What a change of messages asks for: flags set and taken off, labels added and taken away, a folder to

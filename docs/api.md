@@ -239,6 +239,24 @@ person, and a link's servers are written in their name.
   `not-ready`. Where the account service is named and does not answer, a route that needs it is refused 502
   `upstream-failed`.
 
+## Links
+
+A link of the delegation chain, `platform` or `unit:<id>`, as the console's organisation tab reads and changes
+it. The attachment's section leaves `/links` open, so the console asks no section of these routes; the chain,
+asked in the name of the owner key, judges every read and change.
+
+| Method and path | Sends | Answers |
+|---|---|---|
+| `GET /links/{link}` | | `delegation`, `writable`, `lockedBy`, `lockerName` and the link's `servers` |
+| `PUT /links/{link}/delegation` | `delegation` | 204 |
+| `POST /links/{link}/servers` | a new server's fields; the path names the link | 201, the server |
+| `PATCH /links/{link}/servers/{serverId}` | as `PATCH /servers/{serverId}` | the server |
+| `DELETE /links/{link}/servers/{serverId}` | | 204 |
+| `POST /links/{link}/server-tests` | as `POST /server-tests` | as `POST /server-tests` |
+
+A server another link holds is answered 404 `not-found`, and a connection test is for whoever may change the
+link's servers.
+
 ## Removing an owner
 
 Deleting an account of the account service or an organisation unit for good takes what the service keeps of it
@@ -884,7 +902,7 @@ guards them, and this section states only what mail supplies and chooses within 
   `/`, the role `member`, the owner key asked, the event stream read, no
   WebSocket, the notice kind `message.created` with the place its notice opens, `/mail/{accountName}/inbox/{threadId}`,
   the message's conversation in its account's inbox, and the sidebar count read from `GET /summary`'s `unreadCount`.
-  It names no share read.
+  It names no share read. It offers one panel, `mail-servers` at the console's `organization-tab`.
 - **The bundle build's folder** is the setting `console.dir`. `bun run bundle` in `client/` builds the screen
   with bmo-ui's bundle build into `client/.output/console`, or the folder `BMO_MAIL_CONSOLE_OUT` names: the
   module `module.js`, whose default export is the screen's routes under `/mail`, the stylesheet `style.css`,

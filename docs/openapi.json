@@ -2821,6 +2821,383 @@
         ]
       }
     },
+    "/links/{link}": {
+      "get": {
+        "operationId": "readLinksByLink",
+        "tags": [
+          "links"
+        ],
+        "summary": "A link's servers, and how the link stands to the owner on the delegation chain.",
+        "responses": {
+          "200": {
+            "description": "A link's servers, and how the link stands to the owner on the delegation chain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "not-found",
+          "not-ready",
+          "upstream-failed",
+          "failed"
+        ],
+        "parameters": [
+          {
+            "name": "link",
+            "in": "path",
+            "required": true,
+            "description": "The chain's link, `platform` or `unit:<id>`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Owner-Key",
+            "in": "header",
+            "required": true,
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ]
+      }
+    },
+    "/links/{link}/delegation": {
+      "put": {
+        "operationId": "writeLinksDelegation",
+        "tags": [
+          "links"
+        ],
+        "summary": "Write what the units below a link may do with its servers.",
+        "responses": {
+          "204": {
+            "description": "Write what the units below a link may do with its servers."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "locked",
+          "not-found",
+          "not-ready",
+          "upstream-failed",
+          "failed"
+        ],
+        "parameters": [
+          {
+            "name": "link",
+            "in": "path",
+            "required": true,
+            "description": "The chain's link, `platform` or `unit:<id>`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Owner-Key",
+            "in": "header",
+            "required": true,
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewDelegation"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/links/{link}/server-tests": {
+      "post": {
+        "operationId": "createLinksServerTests",
+        "tags": [
+          "links"
+        ],
+        "summary": "Test a connection to a server of a link the owner may write.",
+        "responses": {
+          "200": {
+            "description": "Test a connection to a server of a link the owner may write.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerTest"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "not-found",
+          "upstream-failed",
+          "failed",
+          "not-ready"
+        ],
+        "parameters": [
+          {
+            "name": "link",
+            "in": "path",
+            "required": true,
+            "description": "The chain's link, `platform` or `unit:<id>`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Owner-Key",
+            "in": "header",
+            "required": true,
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewServerTest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/links/{link}/servers": {
+      "post": {
+        "operationId": "createLinksServers",
+        "tags": [
+          "links"
+        ],
+        "summary": "Keep a server of a link the owner may write; the path names the link.",
+        "responses": {
+          "201": {
+            "description": "Keep a server of a link the owner may write; the path names the link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Server"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "locked",
+          "not-found",
+          "not-ready",
+          "upstream-failed",
+          "failed"
+        ],
+        "parameters": [
+          {
+            "name": "link",
+            "in": "path",
+            "required": true,
+            "description": "The chain's link, `platform` or `unit:<id>`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Owner-Key",
+            "in": "header",
+            "required": true,
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewServer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/links/{link}/servers/{serverId}": {
+      "delete": {
+        "operationId": "deleteLinksServersByServerId",
+        "tags": [
+          "links"
+        ],
+        "summary": "Remove a link's server no account stands on.",
+        "responses": {
+          "204": {
+            "description": "Remove a link's server no account stands on."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "not-found",
+          "locked",
+          "server-in-use",
+          "upstream-failed",
+          "failed",
+          "not-ready"
+        ],
+        "parameters": [
+          {
+            "name": "link",
+            "in": "path",
+            "required": true,
+            "description": "The chain's link, `platform` or `unit:<id>`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "serverId",
+            "in": "path",
+            "required": true,
+            "description": "The server's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Owner-Key",
+            "in": "header",
+            "required": true,
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "changeLinksServersByServerId",
+        "tags": [
+          "links"
+        ],
+        "summary": "Change a link's server; its protocol stays.",
+        "responses": {
+          "200": {
+            "description": "Change a link's server; its protocol stays.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Server"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "not-found",
+          "locked",
+          "upstream-failed",
+          "failed",
+          "not-ready"
+        ],
+        "parameters": [
+          {
+            "name": "link",
+            "in": "path",
+            "required": true,
+            "description": "The chain's link, `platform` or `unit:<id>`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "serverId",
+            "in": "path",
+            "required": true,
+            "description": "The server's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Owner-Key",
+            "in": "header",
+            "required": true,
+            "description": "The account's id of the person the caller acts for; the console sets it for the person signed in, and what they reach is the relations the account service answers for them.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerPatch"
+              }
+            }
+          }
+        }
+      }
+    },
     "/org-units/{unit}": {
       "delete": {
         "operationId": "deleteOrgUnitsByUnit",
@@ -5371,47 +5748,59 @@
         ],
         "description": "Readiness and version."
       },
-      "UnitHeld": {
+      "LinkView": {
         "type": "object",
         "properties": {
-          "servers": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The servers the unit's link holds that no account stands on."
+          "delegation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the units below may do with the link's servers."
           },
-          "servers-in-use": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The servers the unit's link holds that an account still stands on, which stay."
-          }
-        },
-        "required": [
-          "servers",
-          "servers-in-use"
-        ],
-        "description": "What a unit's removal counts and takes."
-      },
-      "OutgoingServers": {
-        "type": "object",
-        "properties": {
-          "items": {
+          "writable": {
+            "type": "boolean",
+            "description": "Whether the reader may change the link's servers now."
+          },
+          "lockedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The link above whose lock holds this one, where one does."
+          },
+          "lockerName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of that unit, where it is one and can be read."
+          },
+          "servers": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/OutgoingServer"
+              "$ref": "#/components/schemas/Server"
             }
           }
         },
         "required": [
-          "items"
+          "writable",
+          "servers"
         ],
-        "description": "The platform's outgoing servers."
+        "description": "A link of the delegation chain as the organisation's mail servers tab reads it."
       },
-      "OutgoingServer": {
+      "Server": {
         "type": "object",
         "properties": {
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "protocol": {
+            "$ref": "#/components/schemas/Protocol"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
           },
           "name": {
             "type": "string"
@@ -5428,19 +5817,51 @@
           "security": {
             "$ref": "#/components/schemas/Security"
           },
+          "tlsName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name its certificate is checked against; null for the host."
+          },
           "auth": {
             "$ref": "#/components/schemas/ServerAuth"
+          },
+          "holder": {
+            "$ref": "#/components/schemas/ServerHolder"
+          },
+          "mayChange": {
+            "type": "boolean",
+            "description": "Whether the owner may change and remove it now."
+          },
+          "accountCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many accounts stand on it, every owner's together."
           }
         },
         "required": [
           "id",
+          "protocol",
+          "direction",
           "name",
           "host",
           "port",
           "security",
-          "auth"
+          "auth",
+          "holder",
+          "mayChange",
+          "accountCount"
         ],
-        "description": "One of the platform's outgoing servers, as the account service chooses the system mail's."
+        "description": "A mail server accounts are reached through (`docs/api.md`, 「Servers」)."
+      },
+      "Direction": {
+        "type": "string",
+        "enum": [
+          "incoming",
+          "outgoing"
+        ],
+        "description": "Whether a server is read from or handed mail."
       },
       "Security": {
         "oneOf": [
@@ -5477,25 +5898,38 @@
         ],
         "description": "How a server is signed in to."
       },
-      "OwnerHeld": {
+      "ServerHolder": {
         "type": "object",
         "properties": {
-          "accounts": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The owner's mail accounts."
+          "link": {
+            "type": "string",
+            "description": "`own` for the owner's own, else the delegation chain's link: `platform` or `unit:<id>`."
           },
-          "servers": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The owner's own servers."
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The company's or unit's name; null for the others."
           }
         },
         "required": [
-          "accounts",
-          "servers"
+          "link"
         ],
-        "description": "What an owner's removal counts and takes (`docs/api.md`, 「Removing an owner」)."
+        "description": "Who holds a server."
+      },
+      "NewDelegation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "delegation": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "delegation"
+        ],
+        "description": "What the units below a link may do with its servers, to be written."
       },
       "ServerTest": {
         "type": "object",
@@ -5591,120 +6025,6 @@
           }
         },
         "description": "A connection test: a kept server, or the fields a form holds, with a login to sign in as where one is given."
-      },
-      "Direction": {
-        "type": "string",
-        "enum": [
-          "incoming",
-          "outgoing"
-        ],
-        "description": "Whether a server is read from or handed mail."
-      },
-      "ServerPage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Server"
-            }
-          },
-          "more": {
-            "type": "boolean",
-            "description": "Whether anything stands past the last item."
-          }
-        },
-        "required": [
-          "items",
-          "more"
-        ],
-        "description": "A page of a list."
-      },
-      "Server": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "protocol": {
-            "$ref": "#/components/schemas/Protocol"
-          },
-          "direction": {
-            "$ref": "#/components/schemas/Direction"
-          },
-          "name": {
-            "type": "string"
-          },
-          "host": {
-            "type": "string"
-          },
-          "port": {
-            "type": "integer",
-            "format": "uint16",
-            "minimum": 0,
-            "maximum": 65535
-          },
-          "security": {
-            "$ref": "#/components/schemas/Security"
-          },
-          "tlsName": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The name its certificate is checked against; null for the host."
-          },
-          "auth": {
-            "$ref": "#/components/schemas/ServerAuth"
-          },
-          "holder": {
-            "$ref": "#/components/schemas/ServerHolder"
-          },
-          "mayChange": {
-            "type": "boolean",
-            "description": "Whether the owner may change and remove it now."
-          },
-          "accountCount": {
-            "type": "integer",
-            "format": "int64",
-            "description": "How many accounts stand on it, every owner's together."
-          }
-        },
-        "required": [
-          "id",
-          "protocol",
-          "direction",
-          "name",
-          "host",
-          "port",
-          "security",
-          "auth",
-          "holder",
-          "mayChange",
-          "accountCount"
-        ],
-        "description": "A mail server accounts are reached through (`docs/api.md`, 「Servers」)."
-      },
-      "ServerHolder": {
-        "type": "object",
-        "properties": {
-          "link": {
-            "type": "string",
-            "description": "`own` for the owner's own, else the delegation chain's link: `platform` or `unit:<id>`."
-          },
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The company's or unit's name; null for the others."
-          }
-        },
-        "required": [
-          "link"
-        ],
-        "description": "Who holds a server."
       },
       "NewServer": {
         "type": "object",
@@ -5829,6 +6149,117 @@
           }
         },
         "description": "A server's change; its protocol stays."
+      },
+      "UnitHeld": {
+        "type": "object",
+        "properties": {
+          "servers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The servers the unit's link holds that no account stands on."
+          },
+          "servers-in-use": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The servers the unit's link holds that an account still stands on, which stay."
+          }
+        },
+        "required": [
+          "servers",
+          "servers-in-use"
+        ],
+        "description": "What a unit's removal counts and takes."
+      },
+      "OutgoingServers": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutgoingServer"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "description": "The platform's outgoing servers."
+      },
+      "OutgoingServer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "security": {
+            "$ref": "#/components/schemas/Security"
+          },
+          "auth": {
+            "$ref": "#/components/schemas/ServerAuth"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "host",
+          "port",
+          "security",
+          "auth"
+        ],
+        "description": "One of the platform's outgoing servers, as the account service chooses the system mail's."
+      },
+      "OwnerHeld": {
+        "type": "object",
+        "properties": {
+          "accounts": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The owner's mail accounts."
+          },
+          "servers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The owner's own servers."
+          }
+        },
+        "required": [
+          "accounts",
+          "servers"
+        ],
+        "description": "What an owner's removal counts and takes (`docs/api.md`, 「Removing an owner」)."
+      },
+      "ServerPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Server"
+            }
+          },
+          "more": {
+            "type": "boolean",
+            "description": "Whether anything stands past the last item."
+          }
+        },
+        "required": [
+          "items",
+          "more"
+        ],
+        "description": "A page of a list."
       },
       "Summary": {
         "type": "object",

@@ -163,7 +163,25 @@ async fn account_service(chain: Shared) -> (String, Relations) {
     Json(json!({ "link": link, "writable": true })).into_response()
   }
 
+  async fn delegation(
+    State(chain): State<Shared>,
+    UrlPath(link): UrlPath<String>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+  ) -> Response {
+    let owner = owner_of(&headers);
+
+    if !writes(&link, &owner) {
+      return forbidden();
+    }
+
+    chain.lock().unwrap().written.push((link, owner, body["delegation"].clone()));
+
+    Json(json!({})).into_response()
+  }
+
   let app = Router::new()
+    .route("/chain/kinds/mail.servers/links/{link}/delegation", put(delegation))
     .route("/chain/kinds/mail.servers", put(declare))
     .route("/chain/kinds/mail.servers/resolve", get(resolve))
     .route("/chain/kinds/mail.servers/links/{link}", get(entry))
@@ -422,6 +440,76 @@ async fn an_owner_reaches_their_organisations_servers_first_and_an_account_choos
     (tested.reached, tested.signed_in, tested.failure.as_deref()),
     (false, None, Some("unreachable"))
   );
+}
+
+#[tokio::test]
+async fn the_organisation_tabs_routes_change_a_link_for_its_head_alone() {
+  let folder = scratch("servers", "links");
+  let chain: Shared = Arc::default();
+  let (accounts_address, _) = account_service(Arc::clone(&chain)).await;
+  let (standing, address) = service(
+    &folder,
+    &[
+      ("BMO_MAIL_ACCOUNT_SERVICE__ADDRESS", accounts_address),
+      ("BMO_MAIL_ACCOUNT_SERVICE__TOKEN", "account-token".to_owned()),
+    ],
+  )
+  .await;
+  let ask = async |method: reqwest::Method, path: &str, owner: &str, body: Value| {
+    reqwest::Client::new()
+      .request(method, format!("{address}{path}"))
+      .bearer_auth(TOKEN)
+      .header("owner-key", owner)
+      .json(&body)
+      .send()
+      .await
+      .expect("the service answers")
+  };
+  let server =
+    json!({ "protocol": "imap", "host": "127.0.0.1", "port": closed_port(), "security": "none" });
+  let kept = ask(reqwest::Method::POST, "/links/unit%3A1/servers", HEAD, server.clone()).await;
+
+  assert_eq!(kept.status(), 201);
+
+  let id = kept.json::<Value>().await.unwrap()["id"].as_i64().unwrap();
+  let one = format!("/links/unit%3A1/servers/{id}");
+  let writes = chain.lock().unwrap().written.len();
+  let refused = [
+    (reqwest::Method::GET, "/links/unit%3A1", Value::Null),
+    (reqwest::Method::POST, "/links/unit%3A1/servers", server),
+    (reqwest::Method::PATCH, one.as_str(), json!({ "host": "elsewhere" })),
+    (reqwest::Method::DELETE, one.as_str(), Value::Null),
+    (reqwest::Method::PUT, "/links/unit%3A1/delegation", json!({ "delegation": "lock" })),
+    (reqwest::Method::POST, "/links/unit%3A1/server-tests", json!({ "serverId": id })),
+  ];
+
+  for (method, path, body) in refused {
+    let status = ask(method.clone(), path, MEMBER, body).await.status().as_u16();
+
+    // A member who reads the link neither way sees a server of it as none.
+    assert!(status == 403 || status == 404, "{method} {path} answered {status}");
+  }
+
+  let held = standing.servers.held_by(&["unit:1".to_owned()], None).await.unwrap();
+
+  assert_eq!(held.iter().map(|one| one.draft.host.as_str()).collect::<Vec<_>>(), ["127.0.0.1"]);
+  assert_eq!(chain.lock().unwrap().written.len(), writes, "nothing is written for a member");
+
+  // A server is changed under the link that holds it alone.
+  let other = format!("/links/unit%3A2/servers/{id}");
+
+  assert_eq!(ask(reqwest::Method::DELETE, &other, HEAD, Value::Null).await.status(), 404);
+
+  let delegated = ask(
+    reqwest::Method::PUT,
+    "/links/unit%3A1/delegation",
+    HEAD,
+    json!({ "delegation": "lock" }),
+  )
+  .await;
+
+  assert_eq!(delegated.status(), 204);
+  assert_eq!(ask(reqwest::Method::DELETE, &one, HEAD, Value::Null).await.status(), 204);
 }
 
 #[tokio::test]

@@ -8,6 +8,9 @@
   "role": "member",
   "ownerKey": true,
   "events": true,
+  "panels": [
+    { "place": "organization-tab", "name": "mail-servers", "title": "mail.title.org_servers", "icon": "i-material-symbols-mail-outline" }
+  ],
   "websocket": false,
   "pushKinds": ["message.created"],
   "pushPlaces": { "message.created": "/mail/{accountName}/inbox/{threadId}" },

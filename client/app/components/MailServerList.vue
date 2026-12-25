@@ -28,7 +28,7 @@
               <div class="flex min-w-0 flex-1 flex-col">
                 <span class="truncate text-sm font-medium">{{ server.name }} · {{ protocolWords(t, server.protocol) }}</span>
                 <span class="truncate text-sm text-muted">{{ serverAddress(server) }} · {{ $t(SECURITY_WORDS[server.security]) }}</span>
-                <span class="truncate text-sm text-muted">{{ holderWords(t, server.holder) }} · {{ $t("mail.label.server_accounts", { n: countText(server.accountCount) }) }}</span>
+                <span class="truncate text-sm text-muted"><template v-if="props.link === undefined">{{ holderWords(t, server.holder) }} · </template>{{ $t("mail.label.server_accounts", { n: countText(server.accountCount) }) }}</span>
               </div>
               <template v-if="server.mayChange">
                 <template v-if="removing === server.id">
@@ -63,6 +63,8 @@ const props = defineProps<{
   servers: MailServer[] | null;
   // Why they could not be read, or nothing.
   failure: string;
+  // The link of the organisation's chain whose servers these are; none for those the owner reaches.
+  link?: string;
 }>();
 
 const emit = defineEmits<{
@@ -91,7 +93,7 @@ async function remove(server: MailServer): Promise<void> {
   busy.value = server.id;
 
   try {
-    await removeMailServer(server.id);
+    await removeMailServer(server.id, props.link);
     emit("removed");
   } catch (error) {
     refused.value = { id: server.id, words: mailFailure(t, error, t("mail.error.server_remove_failed")) };

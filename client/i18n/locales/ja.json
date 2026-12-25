@@ -117,7 +117,8 @@
       "thread": "スレッド",
       "thread_tools": "スレッドのツール",
       "unread": "未読メールあり",
-      "label_on_some": "一部のメールに適用済み"
+      "label_on_some": "一部のメールに適用済み",
+      "delegation": "メールサーバーの下位組織への委任"
     },
     "error": {
       "account_add_failed": "アカウントを追加できませんでした。",
@@ -202,7 +203,9 @@
       "server-mismatch": "アカウントの種類に合わないサーバーです。",
       "locked": "上位の組織がロックしているため変更できません。",
       "forbidden": "権限がありません。",
-      "unknown-secret": "保存された秘密情報が見つかりません。"
+      "unknown-secret": "保存された秘密情報が見つかりません。",
+      "org_read_failed": "メールサーバーを読み込めませんでした。",
+      "delegation_failed": "メールサーバーを設定できませんでした。"
     },
     "label": {
       "account_address": "メールアドレス",
@@ -310,7 +313,15 @@
       "holder_own": "自分のサーバー",
       "holder_platform": "プラットフォーム",
       "server_accounts": "アカウント {n} 件",
-      "default_value": "{value}(既定)"
+      "default_value": "{value}(既定)",
+      "delegation": "下位組織",
+      "delegation_default": "既定値を使用",
+      "delegation_inherit": "上位組織の設定を使用",
+      "delegation_allow": "下位組織の変更を許可",
+      "delegation_lock": "下位組織の変更を禁止",
+      "locked_platform": "全体設定で設定",
+      "locked_unit": "組織が設定",
+      "locked_named": "組織が設定 · {name}"
     },
     "message": {
       "account_remove_warning": "このアカウントのラベル、フィルタ、設定も削除されます。メールサーバー上のメールはそのまま残ります。",
@@ -382,7 +393,8 @@
       "signature": "署名",
       "spam_senders": "迷惑メール送信者",
       "server_add": "サーバーを追加",
-      "server_edit": "サーバーを編集"
+      "server_edit": "サーバーを編集",
+      "org_servers": "メールサーバー"
     }
   }
 }
