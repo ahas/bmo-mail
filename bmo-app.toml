@@ -36,6 +36,12 @@ section = { id = "mail", default = "read", open = ["/links"] }
 [[attach.fills]]
 slot = "web/mail"
 
+[attach.words]
+"removal.unit" = { en = "Mail", ko = "메일", ja = "メール", "zh-CN" = "邮件" }
+"removal.kind.accounts" = { en = "Mail accounts", ko = "메일 계정", ja = "メールアカウント", "zh-CN" = "邮件账号" }
+"removal.kind.servers" = { en = "Mail servers", ko = "메일 서버", ja = "メールサーバー", "zh-CN" = "邮件服务器" }
+"removal.kind.servers-in-use" = { en = "Mail servers in use", ko = "사용 중인 메일 서버", ja = "使用中のメールサーバー", "zh-CN" = "使用中的邮件服务器" }
+
 [console]
 project = "client"
 install = "bun install --frozen-lockfile"
