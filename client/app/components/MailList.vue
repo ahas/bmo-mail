@@ -290,7 +290,7 @@
           <SkeletonBar class="h-4 shrink-0" :style="{ width: 'var(--mail-date)' }" />
         </div>
       </ContentSkeleton>
-      <p v-else-if="props.conversations.length === 0" class="p-6 text-center text-sm text-muted">{{ emptyText }}</p>
+      <EmptyState v-else-if="props.conversations.length === 0" :text="emptyText" class="p-6" />
       <MailRow
         v-for="(conversation, index) in props.conversations ?? []"
         v-else

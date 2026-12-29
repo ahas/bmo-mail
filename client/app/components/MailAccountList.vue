@@ -12,7 +12,7 @@
   <div class="flex flex-col">
     <!-- The tab and the modal already name the list, so it stands with no heading of its own. -->
     <section class="flex flex-col gap-3 border-b border-default p-4" :aria-label="$t('mail.title.accounts')">
-      <p v-if="props.accounts.length === 0" class="text-sm text-muted">{{ $t("mail.status.no_accounts") }}</p>
+      <EmptyState v-if="props.accounts.length === 0" :text="$t('mail.status.no_accounts')" />
       <ul class="flex flex-col gap-2">
         <li v-for="account in props.accounts" :key="account.name" class="flex items-center gap-2 rounded-md border border-default px-3 py-2">
           <div class="flex min-w-0 flex-1 flex-col">

@@ -34,7 +34,7 @@
 
         <section class="flex flex-col gap-3 border-b border-default p-4" aria-labelledby="mail-settings-rules">
           <h3 id="mail-settings-rules" class="text-lg font-semibold">{{ $t("mail.title.filters") }}</h3>
-          <p v-if="rules.length === 0" class="text-sm text-muted">{{ $t("mail.status.no_rules") }}</p>
+          <EmptyState v-if="rules.length === 0" :text="$t('mail.status.no_rules')" />
           <!-- A rule is carried by the pointer to another place in the order, its handle on the left, a line marking
                where it will land; its buttons move it one place for a reader without a pointer. -->
           <ul class="flex flex-col gap-2" @dragenter="ruleOver" @dragover="ruleOver" @drop="ruleDropped">
@@ -112,7 +112,7 @@
 
         <section v-if="props.moves" class="flex flex-col gap-3 p-4" aria-labelledby="mail-settings-spam">
           <h3 id="mail-settings-spam" class="text-lg font-semibold">{{ $t("mail.title.spam_senders") }}</h3>
-          <p v-if="settings.spamSenders.length === 0" class="text-sm text-muted">{{ $t("mail.label.none") }}</p>
+          <EmptyState v-if="settings.spamSenders.length === 0" :text="$t('mail.label.none')" />
           <ul class="flex flex-col gap-1">
             <li v-for="address in settings.spamSenders" :key="address" class="flex items-center gap-2 text-sm">
               <span class="min-w-0 flex-1 truncate">{{ address }}</span>

@@ -18,7 +18,7 @@
           <CreateButton class="ms-auto" :label="$t('mail.action.account_add')" :shortcut="CREATE_KEY" @click="accountsOpen = true" />
         </ToolBar>
         <CreateButton v-else :label="$t('mail.action.account_add')" :shortcut="CREATE_KEY" @click="accountsOpen = true" />
-        <p class="p-6 text-center text-sm text-muted">{{ $t("mail.status.no_accounts") }}</p>
+        <EmptyState :text="$t('mail.status.no_accounts')" class="p-6" />
       </div>
 
       <!-- The screen's frame stands while the accounts are read, the list keeping its own place

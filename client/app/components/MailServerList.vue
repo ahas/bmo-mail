@@ -21,7 +21,7 @@
       </ContentSkeleton>
 
       <template v-else>
-        <p v-if="ofDirection(direction).length === 0" class="text-sm text-muted">{{ $t("mail.status.no_servers") }}</p>
+        <EmptyState v-if="ofDirection(direction).length === 0" :text="$t('mail.status.no_servers')" />
         <ul class="flex flex-col gap-2">
           <li v-for="server in ofDirection(direction)" :key="server.id" class="flex flex-col gap-1 rounded-md border border-default px-3 py-2" :data-server="server.id">
             <div class="flex items-center gap-2">

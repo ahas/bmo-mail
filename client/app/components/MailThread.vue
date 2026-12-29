@@ -19,7 +19,7 @@
       </ContentSkeleton>
     </div>
 
-    <p v-else-if="props.messages.length === 0" class="p-6 text-center text-sm text-muted">{{ $t("mail.message.choose_mail") }}</p>
+    <EmptyState v-else-if="props.messages.length === 0" :text="$t('mail.message.choose_mail')" class="p-6" />
 
     <template v-else>
       <!-- The thread's own row, directly under the title bar on a phone: the way back at its left
