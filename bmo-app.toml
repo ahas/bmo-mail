@@ -124,3 +124,11 @@ dir = "skills/bmo-mail"
 # own harness is taken in.
 [artifact]
 keep = ["console", "settings.toml", "skills", "plugin"]
+
+# The Korean word for a room is the one bmo-web's WORDING.md names; the two older words are refused.
+[[check_rule]]
+id = "korean-room-word"
+files = ["**/ko.json", "**/ko.toml", "**/ko.yaml", "**/ko/**", "README.ko.md"]
+except = ["**/vendor/**", "**/tests/**", "**/fixtures/**"]
+line = '\x{CC44}\x{D305}\x{BC29}|(^|[^\p{Hangul}])\x{BC29}($|[^\x{BC95}\x{C2DD}\x{D5A5}\x{C9C0}\x{C5B8}\x{AE08}\x{BB38}\x{C548}\x{CE68}\x{C1A1}\x{C5B4}\x{D574}])'
+why = "Write the room as bmo-web's WORDING.md names it in Korean."
