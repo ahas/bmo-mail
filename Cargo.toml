@@ -50,7 +50,7 @@ clap = { version = "4.6.7", features = ["derive", "env"] }
 # The settings: the built-in defaults, the deployment's files and the environment, layered in that order.
 config = { version = "0.15", default-features = false, features = ["toml"] }
 # The tree an HTML body is read into, walked for its plain text.
-ego-tree = "0.11.0"
+ego-tree = "0.10.0"
 # A body's charset read as text, an unknown one as UTF-8.
 encoding_rs = "0.8.42"
 # The Outlook road's answer, gzipped on the person's machine so a day of many messages fits the hub's ceiling.
@@ -88,11 +88,11 @@ receiver-client = { path = "../receiver/crates/receiver-client" }
 # The search box's words, a search's day, and a subject's reply prefixes.
 regex = "1.13.1"
 # The client's calls, the health command asking the service, and a sender's logo fetched over HTTPS.
-reqwest = { version = "0.13.5", features = ["json", "query", "stream"] }
+reqwest = { version = "0.13.5", features = ["form", "json", "query", "stream"] }
 # The JSON Schemas of the bodies, the tools' inputs and outputs and the OpenAPI document.
 schemars = "1.2.3"
 # HTML read for a snippet's words.
-scraper = "0.27.0"
+scraper = "0.25.0"
 serde = { version = "1.0.229", features = ["derive"] }
 # An answer keeps its fields in the order they were written.
 serde_json = { version = "1.0.151", features = ["preserve_order"] }
@@ -103,11 +103,11 @@ socket2 = "0.6.5"
 # The store, one SQLite file.
 sqlx = { version = "0.8.6", default-features = false, features = ["sqlite", "runtime-tokio", "macros", "migrate"] }
 thiserror = "2.0.17"
-tokio = { version = "1.53.3", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "test-util", "time"] }
+tokio = { version = "1.54.1", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "test-util", "time"] }
 # The service's own words, one TOML file to a language.
-toml = "1.1.8"
+toml = "1.2.3"
 # The deployed settings brought to what this release reads, their other lines kept as written.
-toml_edit = "0.22.27"
+toml_edit = "0.25.17"
 # TLS to the mail servers, checked against the web's root certificates.
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["logging", "ring", "tls12"] }
 # The event stream, read from the service's broadcast.
