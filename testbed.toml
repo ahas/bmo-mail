@@ -23,7 +23,7 @@ dir = "tools"
 
 [check]
 # The sweeps that read the tree before anything runs.
-quick = ["korean", "layout", "dependencies", "cargo-profile", "shared-versions", "personal-data", "rules"]
+quick = ["korean", "layout", "dependencies", "cargo-profile", "shared-versions", "personal-data", "rules", "tailored"]
 # The addresses the personal-data rule allows.
 personal_data_allowed = ["dev@ahas.io"]
 # The debt of Korean left in a code file; a file it does not name is allowed none.
