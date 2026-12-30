@@ -37,7 +37,7 @@ structure (archive document #301, 「원칙」).
   the calls this repository makes, so it can be swapped for that service's own client.
 - **Dependencies:** crates from the registry pinned in `Cargo.toml`, and among other repositories only the
   base libraries `bmo-app-transport`, `bmo-app-mcp`, `bmo-app-openapi`, `bmo-app-tool`, `bmo-chat`, `bmo-chat-client`, bmo-chat's `bmo-console-face`, `bmo-ui`
-  and `bmo-text`, and the receiver's public client `receiver-client`, which this service calls. Another unit is reached over HTTP on the road the transport gives it.
+  and `bmo-text`, and the receiver's public client `receiver-client`, which this service calls, and for the tests alone `bmo-app-testing`. Another unit is reached over HTTP on the road the transport gives it.
 - **The plumbing knows no route.** A route registers itself beside its own answer; adding one changes no
   file but its own.
 - **Who reaches an account or a server is the account service's relations alone** (`docs/mail.md`, 「Who

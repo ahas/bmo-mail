@@ -3,6 +3,7 @@
 //! token reach, and a service serving no face without a credential or refusing to start on a broken build. What
 //! the face answers and refuses of itself is bmo-chat's `bmo-console-face` crate's own tests'.
 
+use bmo_app_testing::HeldPort;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -337,10 +338,7 @@ async fn service_asking(name: &str, account_service: Vec<(&'static str, String)>
 
 #[tokio::test]
 async fn the_stream_is_refused_403_where_the_account_service_is_not_named_or_does_not_answer() {
-  let closed = std::net::TcpListener::bind("127.0.0.1:0").expect("a port is found");
-  let dead = format!("http://{}", closed.local_addr().expect("the address is known"));
-
-  drop(closed);
+  let dead = HeldPort::take().url();
 
   let named_none = service_asking("stream-unnamed", Vec::new()).await;
   let silent = service_asking("stream-silent", keys(dead)).await;

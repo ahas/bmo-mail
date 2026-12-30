@@ -116,6 +116,10 @@ tokio-stream = { version = "0.1.19", features = ["sync"] }
 utf7-imap = "0.3.2"
 webpki-roots = "1.0.9"
 
+[dev-dependencies]
+# The port a test holds until its process ends.
+bmo-app-testing = { path = "../../base/app-sdk/crates/testing" }
+
 [[test]]
 name = "main"
 path = "tests/main.rs"

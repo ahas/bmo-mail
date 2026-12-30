@@ -2,6 +2,7 @@
 //! the account service as the tests of keys stand it in, beside the relations stand-in: the units' keys and what
 //! each declared, answering `POST /callers/check` from the relations as the account service does.
 
+use bmo_app_testing::HeldPort;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -94,9 +95,7 @@ pub fn settings(folder: &Path, keys: &[(&str, String)]) -> Settings {
 
 /// A port on this machine nothing listens on, so a sign-in there is refused at once.
 pub fn closed_port() -> u16 {
-  let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port is taken");
-
-  listener.local_addr().expect("the port is known").port()
+  HeldPort::take().number
 }
 
 pub fn fields(pairs: &[(&str, &str)]) -> Fields {

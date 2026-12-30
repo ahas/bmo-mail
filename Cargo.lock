@@ -415,6 +415,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "bmo-app-testing"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "bmo-app-transport",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
 name = "bmo-app-tool"
 version = "0.0.0"
 dependencies = [
@@ -473,6 +485,7 @@ dependencies = [
  "bmo-app-mcp",
  "bmo-app-openapi",
  "bmo-app-service",
+ "bmo-app-testing",
  "bmo-app-tool",
  "bmo-app-transport",
  "bmo-console-face",
